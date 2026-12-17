@@ -29,9 +29,14 @@ export default function Investigate({ file, index, autoAnalyze, info, recordings
   const [runError, setRunError] = useState(null);
   const [seconds, setSeconds] = useState(null);
   const [openRequest, setOpenRequest] = useState(null);
+  const [savedChecked, setSavedChecked] = useState(false);
+  // How hard the investigation tries; see the settings panel in section (03).
+  const [settings, setSettings] = useState({ verify_runs: null, max_orders: 100, runs_per_test: 1, min_hits: 1 });
 
   useEffect(() => {
     api.session(file, index).then(setSession, (e) => setError(e.message));
+    // A saved investigation of this session is shown straight away.
+    api.analysis(file, index).then((a) => { setAnalysis(a); setSeconds(null); }, () => {}).finally(() => setSavedChecked(true));
   }, [file, index]);
 
   const investigate = useCallback(async () => {
@@ -40,23 +45,24 @@ export default function Investigate({ file, index, autoAnalyze, info, recordings
     const started = performance.now();
     document.getElementById("investigation")?.scrollIntoView({ behavior: "smooth" });
     try {
-      setAnalysis(await api.analyze(file, index));
+      const cfg = { ...settings, verify_runs: settings.verify_runs ?? info?.verify_runs ?? 20 };
+      setAnalysis(await api.analyze(file, index, cfg));
       setSeconds((performance.now() - started) / 1000);
     } catch (e) {
       setRunError(e.message);
     } finally {
       setRunning(false);
     }
-  }, [file, index]);
+  }, [file, index, settings, info]);
 
   // ?analyze=1 starts the investigation on open (the Bug Lab links here with it).
   const [autoDone, setAutoDone] = useState(false);
   useEffect(() => {
-    if (autoAnalyze && !autoDone && session?.failure && info?.can_analyze) {
+    if (autoAnalyze && !autoDone && savedChecked && !analysis && session?.failure && info?.can_analyze) {
       setAutoDone(true);
       investigate();
     }
-  }, [autoAnalyze, autoDone, session, info, investigate]);
+  }, [autoAnalyze, autoDone, savedChecked, analysis, session, info, investigate]);
 
   const overlaps = useMemo(() => {
     const map = new Map();
@@ -80,7 +86,7 @@ export default function Investigate({ file, index, autoAnalyze, info, recordings
   if (!session) return <div className="wrap loading mono">Loading session…</div>;
 
   const req = openRequest != null ? session.request_list[openRequest] : null;
-  const ctx = { file, index, session, analysis, running, runError, seconds, info, investigate, onOpen: setOpenRequest };
+  const ctx = { file, index, session, analysis, running, runError, seconds, info, investigate, settings, setSettings, onOpen: setOpenRequest };
 
   return (
     <main>

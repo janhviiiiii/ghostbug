@@ -11,6 +11,8 @@ Routes (all under /api/lab):
     GET  /bugs        which planted bugs are switched on
     PUT  /bugs        switch planted bugs on or off ("off" runs the fixed code)
     POST /run         run a scenario, record it, return where the recording went
+    POST /live        run a scenario slowly in the background, into live.jsonl (for the Live page)
+    GET  /live        is a live run going on, and how did the last one end
 
 A scenario is a list of steps (one shopper doing one action). Consecutive steps
 marked ``together`` are sent at the same time, in order, a few milliseconds
@@ -26,7 +28,7 @@ import time
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
@@ -36,6 +38,7 @@ from ghostbug.dashboard.server import replay_lock
 
 RECORDINGS = Path("recordings")
 LAB_FILE = "lab.jsonl"
+LIVE_FILE = "live.jsonl"
 NOISE_USERS = ["asha", "bilal", "chen", "divya", "eli", "farah", "gopal", "hina"]
 
 Action = Literal["add", "remove", "coupon", "qty", "checkout"]
@@ -83,9 +86,20 @@ def _groups(steps: list[Step]) -> list[list[int]]:
     return groups
 
 
-def run_scenario(sc: Scenario, recordings: Path = RECORDINGS) -> dict:
-    """Run the scenario against a fresh shop, recording into recordings/lab.jsonl."""
-    path = recordings / LAB_FILE
+class _Paced:
+    """A client that waits before each request, so a run can be watched as it happens."""
+
+    def __init__(self, client: TestClient, pace: float):
+        self.client, self.pace = client, pace
+
+    def post(self, *args, **kwargs):
+        time.sleep(self.pace)
+        return self.client.post(*args, **kwargs)
+
+
+def run_scenario(sc: Scenario, recordings: Path = RECORDINGS, file: str = LAB_FILE, pace: float = 0.0) -> dict:
+    """Run the scenario against a fresh shop, recording into recordings/<file> (lab.jsonl)."""
+    path = recordings / file
     rng = random.Random(sc.seed)
     users = sorted({s.user for s in sc.steps})
     noise_users = [u for u in NOISE_USERS if u not in users] or ["zed"]
@@ -102,10 +116,11 @@ def run_scenario(sc: Scenario, recordings: Path = RECORDINGS) -> dict:
         started = time.perf_counter()
         with Recorder(path) as rec:
             client = TestClient(shop_app.create_app(rec), raise_server_exceptions=False)
+            paced = _Paced(client, pace) if pace else client
             for g, group in enumerate(groups):
-                busy_client.noise(client, rng, gaps[g], noise_users)
+                busy_client.noise(paced, rng, gaps[g], noise_users)
                 if len(group) == 1:
-                    statuses[group[0]] = _send(client, sc.steps[group[0]]).status_code
+                    statuses[group[0]] = _send(paced, sc.steps[group[0]]).status_code
                     continue
                 threads = []
                 for k, i in enumerate(group):
@@ -118,7 +133,7 @@ def run_scenario(sc: Scenario, recordings: Path = RECORDINGS) -> dict:
                         time.sleep(0.06)  # arrive in the listed order, a moment apart
                 for t in threads:
                     t.join()
-            busy_client.noise(client, rng, gaps[-1], noise_users)
+            busy_client.noise(paced, rng, gaps[-1], noise_users)
         seconds = time.perf_counter() - started
         shop_app.carts.clear()
         shop_app.INVENTORY_LATENCY = 0.0
@@ -126,7 +141,7 @@ def run_scenario(sc: Scenario, recordings: Path = RECORDINGS) -> dict:
     sessions = split_sessions(load_events(path))
     events = sessions[-1]
     return {
-        "file": LAB_FILE,
+        "file": file,
         "session": len(sessions) - 1,
         "crashed": any(s is not None and s >= 500 for s in statuses),
         "statuses": statuses,
@@ -227,6 +242,37 @@ def run(sc: Scenario, request: Request) -> dict:
         return run_scenario(sc, Path(folder))
     except Exception as exc:  # pragma: no cover - reported to the page
         raise HTTPException(500, f"the scenario could not run: {exc}") from exc
+
+
+live_state: dict = {"running": False, "file": LIVE_FILE, "started": None, "last": None, "error": None}
+_live_guard = threading.Lock()
+
+
+@router.post("/live")
+def live_run(sc: Scenario, request: Request, pace: float = Query(0.12, ge=0.02, le=1.0)) -> dict:
+    """Start a slow run in the background; the Live page watches live.jsonl while it records."""
+    folder = Path(getattr(request.app.state, "recordings_dir", RECORDINGS))
+    with _live_guard:
+        if live_state["running"]:
+            raise HTTPException(409, "a live run is already going on")
+        live_state.update(running=True, started=time.time(), error=None)
+
+    def work():
+        try:
+            live_state["last"] = run_scenario(sc, folder, LIVE_FILE, pace)
+        except Exception as exc:  # pragma: no cover - reported to the page
+            live_state["error"] = str(exc)
+        finally:
+            live_state["running"] = False
+
+    threading.Thread(target=work, daemon=True).start()
+    expected = (len(sc.steps) + sc.noise) * pace
+    return {"file": LIVE_FILE, "started": live_state["started"], "expected_seconds": round(expected, 1)}
+
+
+@router.get("/live")
+def live_status() -> dict:
+    return live_state
 
 
 def cache_salt() -> str:

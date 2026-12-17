@@ -14,6 +14,7 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 | 4. Minimization (delta debugging + regression test output) | done |
 | 5. Web dashboard (React + FastAPI) | done |
 | 6. Bug Lab, benchmark, upload, multi-page UI | done |
+| 7. Investigation settings, saved investigations, reports, live monitor | done |
 
 ## Run the demo (one step)
 
@@ -169,20 +170,24 @@ How it works:
 ## Dashboard
 
 `ghostbug dashboard` serves a web page over a folder of recordings (default `recordings/`, port 8001).
-It has six pages:
+It has seven pages:
 
 | Page | URL | What it does |
 |---|---|---|
 | Home | `/` | The problem, an interactive pipeline (click a stage: what it does, input, output, file), live totals, a guide to the pages. |
 | Sessions | `/sessions` | Every recording and session; filter, search, sort; upload a `.jsonl` recording (checked line by line); delete one. |
-| Investigate | `/sessions/<file>/<n>` | One session as a story: overview radar, the crash, the live investigation (replay → reorder → shrink → verify), the minimal steps with a pytest test, and a timeline of every request. `?analyze=1` starts it on open. |
+| Investigate | `/sessions/<file>/<n>` | One session as a story: overview radar, the crash, the live investigation (replay → reorder → shrink → verify), the minimal steps with a pytest test, and a timeline of every request. `?analyze=1` starts it on open. **Settings** (verification replays, max orders, replays per candidate, crashes needed) change the run; results are saved and shown again on the next visit; the answer can be downloaded as a Markdown or HTML report. |
 | Bug Lab | `/lab` | Dynamic input: build a shopping scenario step by step (shopper, action, item, quantity, "same time as previous"), add background traffic, switch the shop's two bugs on or off, run it, then investigate the recording. |
+| Live | `/live` | Watches a recording grow over Server-Sent Events: feed of requests, requests-per-second chart, active shoppers, and a crash alert that links to the investigation. *Live demo traffic* records a Bug Lab preset slowly into `live.jsonl`. |
 | Benchmark | `/benchmark` | Runs a suite of 8 scenarios end to end; live table, recorded-vs-minimal chart, pass rate, reduction, reliability; CSV export. `?run=1` starts it on open. |
 | Docs | `/docs` | Architecture, data flow, the algorithm, code map, recording format, REST API, commands, glossary. |
 
 The Bug Lab and Benchmark come from a plugin for the demo shop, `examples/lab.py`, added with `--lab examples.lab`
 (the demo launcher does this). The shop has two planted bugs: a frozen coupon discount (`AssertionError`,
 timing-dependent) and a quantity update on a missing item (`KeyError`).
+
+Saved investigations live next to the recordings in `.ghostbug/<file>.<n>.json`. Each is tied to its session by a
+fingerprint, so a result is never shown for a session that has changed since; deleting a recording deletes them too.
 
 Without `--app`, the dashboard only browses recordings; without `--lab` there is no Bug Lab or Benchmark. Python serves the JSON API under `/api` (documented at `/api/docs`) and the built page.
 
@@ -195,3 +200,15 @@ npm run dev      # http://localhost:5173, forwards /api to a running `ghostbug d
 npm run build    # writes the page into the Python package
 ```
 
+## Project report
+
+`report/` builds the project report (`report/GhostBug_Report.docx`) with its screenshots, diagrams and screen recordings:
+
+```powershell
+pip install playwright python-docx
+.\.venv\Scripts\python report\capture.py        # media/screens, media/diagrams, media/videos (uses Microsoft Edge)
+.\.venv\Scripts\python report\build_report.py   # writes GhostBug_Report.docx
+```
+
+`capture.py --no-video` skips the recordings; `--diagrams` only redraws the diagrams from `report/diagrams.html`.
+Open the document in Word and accept "update fields" to fill in the contents and the lists of figures and tables.

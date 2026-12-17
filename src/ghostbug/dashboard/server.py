@@ -8,22 +8,33 @@ Routes:
     GET  /api/recordings/{file}/sessions/{n}     requests, timings, failure, concurrency
     POST /api/recordings/{file}/sessions/{n}/analyze
                                                  run the full pipeline (needs --app)
+    GET  /api/recordings/{file}/sessions/{n}/analysis
+                                                 the saved investigation, if there is one
+    GET  /api/recordings/{file}/sessions/{n}/report?fmt=md|html
+                                                 the saved investigation as a downloadable report
     PUT  /api/recordings/{file}                  upload a recording (the request body is the .jsonl text)
     DELETE /api/recordings/{file}                delete a recording
+    GET  /api/live/{file}                        server-sent events: new events as they are appended
+
+Investigations are saved under <recordings>/.ghostbug/, so they survive a restart.
 
 Plugins (``routers``) can add more routes, such as the demo shop's Bug Lab.
 """
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field, model_validator
 from fastapi.staticfiles import StaticFiles
 
 from ghostbug.events import Event, EventKind
@@ -31,6 +42,7 @@ from ghostbug.minimize import NotReproducible, Reproduction, find_minimal, regre
 from ghostbug.ordering import concurrent_pairs, happens_before
 from ghostbug.recorder import load_events, split_sessions
 from ghostbug.replay import RecordedRequest, Replayer, expected_failure, requests_from_events
+from ghostbug.dashboard.report import report_html, report_markdown
 
 STATIC = Path(__file__).parent / "static"
 NAME = re.compile(r"^[\w.-]{1,80}\.jsonl$")
@@ -39,6 +51,43 @@ MAX_UPLOAD = 20 * 1024 * 1024
 # Replays share the target app's global state, so only one may run at a time.
 # Plugins that drive the same app (the Bug Lab) take this lock too.
 replay_lock = threading.Lock()
+
+
+class AnalyzeSettings(BaseModel):
+    """How hard the investigation tries. Defaults match the command line."""
+
+    verify_runs: int | None = Field(None, ge=0, le=200, description="replays of the minimal sequence (default: the server's --verify-runs)")
+    max_orders: int = Field(100, ge=1, le=2000, description="most request orders to try when the recorded order does not crash")
+    runs_per_test: int = Field(1, ge=1, le=20, description="replays per candidate, for flaky bugs")
+    min_hits: int = Field(1, ge=1, le=20, description="failing replays needed to count a candidate as failing")
+
+    @model_validator(mode="after")
+    def _hits(self) -> "AnalyzeSettings":
+        if self.min_hits > self.runs_per_test:
+            raise ValueError("min_hits cannot be larger than runs_per_test")
+        return self
+
+
+def fingerprint(events: list[Event]) -> str:
+    """Identifies a session's content, so a saved investigation still matches after the file grows."""
+    if not events:
+        return "empty"
+    raw = f"{len(events)}:{events[0].seq}:{events[0].mono_ns}:{events[-1].seq}:{events[-1].mono_ns}"
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+def live_event(e: Event, session: int) -> dict[str, Any]:
+    """The few fields the live monitor needs."""
+    p = e.payload
+    out: dict[str, Any] = {"kind": e.kind.value, "session": session, "seq": e.seq, "name": e.name,
+                           "trace_id": e.trace_id, "t": e.wall_time}
+    if e.kind is EventKind.RESPONSE:
+        out.update(status=p.get("status"), duration_ms=p.get("duration_ms"))
+    elif e.kind is EventKind.EXCEPTION:
+        out.update(type=p.get("type"), message=p.get("message"))
+    elif e.kind is EventKind.CUSTOM:
+        out.update(payload=p)
+    return out
 
 
 def parse_recording(text: str) -> list[Event]:
@@ -194,7 +243,8 @@ def create_dashboard_app(
     api = FastAPI(title="GhostBug dashboard", docs_url="/api/docs", openapi_url="/api/openapi.json")
     root.mkdir(parents=True, exist_ok=True)
     api.state.recordings_dir = root  # plugins write their recordings here
-    cache: dict[tuple[str, int, float, str], dict[str, Any]] = {}
+    cache: dict[tuple, dict[str, Any]] = {}
+    saved_dir = root / ".ghostbug"
     # Parsed sessions and their summaries, per file version (mtime + size): a file is parsed
     # once, not on every page load. Appending to it (a new session) changes the version.
     parsed: dict[str, tuple[tuple[int, int], list[list[Event]], list[dict[str, Any]]]] = {}
@@ -222,6 +272,25 @@ def create_dashboard_app(
             raise HTTPException(404, f"{name} has {len(sessions)} session(s), not {n + 1}")
         return sessions[n]
 
+    # ---- saved investigations: <recordings>/.ghostbug/<file>.<n>.json
+    def saved_path(name: str, n: int) -> Path:
+        return saved_dir / f"{name}.{n}.json"
+
+    def saved(name: str, n: int, events: list[Event]) -> dict[str, Any] | None:
+        path = saved_path(name, n)
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if data.get("fingerprint") == fingerprint(events) else None
+
+    def save(name: str, n: int, events: list[Event], record: dict[str, Any]) -> None:
+        saved_dir.mkdir(exist_ok=True)
+        record = {"fingerprint": fingerprint(events), **record}
+        saved_path(name, n).write_text(json.dumps(record), encoding="utf-8")
+
     @api.get("/api/info")
     def info() -> dict[str, Any]:
         return {
@@ -237,8 +306,16 @@ def create_dashboard_app(
     def list_recordings() -> list[dict[str, Any]]:
         out = []
         for path in sorted(root.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True):
-            _, summaries = load(path)
-            out.append({"file": path.name, "modified": path.stat().st_mtime, "sessions": summaries})
+            sessions, summaries = load(path)
+            rows = []
+            for s, events in zip(summaries, sessions):
+                done = saved(path.name, s["index"], events) if s["failure"] else None
+                rows.append({**s, "investigated": None if done is None else {
+                    "at": done.get("analyzed_at"),
+                    "from": done["result"]["request_count"],
+                    "to": len(done["result"]["minimal"]),
+                }})
+            out.append({"file": path.name, "modified": path.stat().st_mtime, "sessions": rows})
         return out
 
     @api.put("/api/recordings/{name}")
@@ -266,6 +343,8 @@ def create_dashboard_app(
         for key in [k for k in cache if k[0] == name]:
             del cache[key]
         parsed.pop(name, None)
+        for old in saved_dir.glob(f"{name}.*.json") if saved_dir.is_dir() else []:
+            old.unlink()
         return {"deleted": name}
 
     @api.get("/api/recordings/{name}/sessions/{n}")
@@ -273,25 +352,113 @@ def create_dashboard_app(
         return {"file": name, "index": n, **session_detail(session(name, n))}
 
     @api.post("/api/recordings/{name}/sessions/{n}/analyze")
-    def analyze(name: str, n: int) -> dict[str, Any]:
+    def analyze(name: str, n: int, settings: AnalyzeSettings | None = Body(None)) -> dict[str, Any]:
         if app_factory is None:
             raise HTTPException(
                 409, "start the dashboard with --app (and --reset) to analyze recordings"
             )
         events = session(name, n)
-        key = (name, n, recording(name).stat().st_mtime, cache_salt() if cache_salt else "")
+        cfg = (settings or AnalyzeSettings()).model_dump()
+        if cfg["verify_runs"] is None:
+            cfg["verify_runs"] = verify_runs
+        salt = cache_salt() if cache_salt else ""
+        key = (name, n, fingerprint(events), salt, tuple(sorted(cfg.items())))
         if key in cache:
             return cache[key]
+        started = time.perf_counter()
         with replay_lock:
             try:
-                repro = find_minimal(Replayer(app_factory, reset=reset), events, verify_runs=verify_runs)
+                repro = find_minimal(Replayer(app_factory, reset=reset), events, **cfg)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             except NotReproducible as exc:
                 raise HTTPException(422, f"could not reproduce: {exc}") from exc
         source = regression_test_source(repro, app_target or "your.module:create_app", reset_target, name)
-        cache[key] = result = analysis_json(repro, requests_from_events(events), source)
+        result = analysis_json(repro, requests_from_events(events), source)
+        record = {"analyzed_at": time.time(), "seconds": round(time.perf_counter() - started, 3),
+                  "settings": cfg, "salt": salt, "result": result}
+        save(name, n, events, record)
+        cache[key] = result = {**result, "saved": {k: record[k] for k in ("analyzed_at", "seconds", "settings")}}
         return result
+
+    @api.get("/api/recordings/{name}/sessions/{n}/analysis")
+    def get_analysis(name: str, n: int) -> dict[str, Any]:
+        events = session(name, n)
+        done = saved(name, n, events)
+        if done is None:
+            raise HTTPException(404, "this session has not been investigated yet")
+        return {**done["result"], "saved": {k: done.get(k) for k in ("analyzed_at", "seconds", "settings")}}
+
+    @api.get("/api/recordings/{name}/sessions/{n}/report")
+    def get_report(name: str, n: int, fmt: str = "html") -> Response:
+        events = session(name, n)
+        done = saved(name, n, events)
+        if done is None:
+            raise HTTPException(404, "investigate this session first, then download its report")
+        detail = session_detail(events)
+        stem = f"ghostbug-{Path(name).stem}-session{n + 1}"
+        if fmt == "md":
+            return Response(report_markdown(name, n, detail, done), media_type="text/markdown; charset=utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="{stem}.md"'})
+        if fmt == "html":
+            return Response(report_html(name, n, detail, done), media_type="text/html; charset=utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="{stem}.html"'})
+        raise HTTPException(422, "fmt must be md or html")
+
+    @api.get("/api/live/{name}")
+    async def live(name: str, request: Request, max_seconds: float = Query(600, gt=0, le=3600)) -> StreamingResponse:
+        """Stream new events of a recording as they are written (server-sent events).
+
+        The file may not exist yet: the stream waits for it. A new session (sequence numbers
+        restarting) is reported with its index, so the page can link straight to it.
+        """
+        if not NAME.match(name):
+            raise HTTPException(404, f"no recording named {name!r}")
+        path = root / name
+
+        async def stream():
+            pos = path.stat().st_size if path.exists() else 0
+            current = len(load(path)[0]) - 1 if path.exists() and pos else -1
+            last_seq: int | None = None
+            buf = b""
+            deadline = time.monotonic() + max_seconds
+            yield f"event: hello\ndata: {json.dumps({'file': name, 'sessions': current + 1})}\n\n"
+            quiet = 0
+            while time.monotonic() < deadline and not await request.is_disconnected():
+                size = path.stat().st_size if path.exists() else 0
+                if size < pos:  # replaced or deleted: start over
+                    pos, buf, last_seq, current = 0, b"", None, -1
+                if size > pos:
+                    with open(path, "rb") as f:
+                        f.seek(pos)
+                        chunk = f.read(size - pos)
+                    pos += len(chunk)
+                    *lines, buf = (buf + chunk).split(b"\n")
+                    out = []
+                    for line in lines:
+                        if not line.strip():
+                            continue
+                        try:
+                            e = Event.from_dict(json.loads(line))
+                        except Exception:
+                            continue
+                        if last_seq is None or e.seq <= last_seq:
+                            if e.seq == 1 or last_seq is not None:
+                                current += 1
+                                out.append(f"event: session\ndata: {json.dumps({'session': current})}\n\n")
+                        last_seq = e.seq
+                        out.append(f"data: {json.dumps(live_event(e, current))}\n\n")
+                    if out:
+                        yield "".join(out)
+                    quiet = 0
+                else:
+                    quiet += 1
+                    if quiet % 50 == 0:
+                        yield ": still here\n\n"
+                await asyncio.sleep(0.2)
+
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     for router in routers or []:
         api.include_router(router)

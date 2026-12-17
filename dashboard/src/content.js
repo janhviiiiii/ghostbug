@@ -86,19 +86,25 @@ export const PAGE_GUIDE = [
     to: "/sessions",
     name: "Sessions",
     does: "Every recording and every session in it. Upload your own .jsonl recording or delete old ones.",
-    parts: ["Search and filter (crashed / healthy)", "One card per session: requests, events, crash type", "Drag-and-drop upload, checked line by line on the server", "Delete a recording file"],
+    parts: ["Search and filter (crashed / healthy)", "One card per session: requests, events, crash type", "'Investigated' badge with the reduction found", "Drag-and-drop upload, checked line by line on the server", "Delete a recording file"],
   },
   {
     to: null,
     name: "Investigate",
     does: "One session told as a story: what was captured, what crashed, how GhostBug found the cause, and the answer.",
-    parts: ["(01) Overview: radar of every request, counts", "(02) The crash: endpoint, error, traceback", "(03) Investigation: replay → reorder → shrink → verify, live", "(04) Answer: the minimal steps and a pytest test to download", "(05) Requests: a timeline of every request, filterable; click for details"],
+    parts: ["(01) Overview: radar of every request, counts", "(02) The crash: endpoint, error, traceback", "(03) Investigation: replay → reorder → shrink → verify, with adjustable settings", "(04) Answer: the minimal steps, a pytest test, and a downloadable report", "(05) Requests: a timeline of every request, filterable; click for details", "Investigations are saved and reload instantly"],
   },
   {
     to: "/lab",
     name: "Bug Lab",
     does: "Dynamic input: design your own shopping scenario, run it against the demo shop, then investigate the recording.",
     parts: ["Presets to start from", "Step editor: shopper, action, item, quantity, 'at the same time'", "Background traffic (noise) and seed", "Bug switches: run the buggy or the fixed code"],
+  },
+  {
+    to: "/live",
+    name: "Live",
+    does: "Real-time monitor: requests stream in as the app handles them; a crash raises an alert that links to its investigation.",
+    parts: ["Watch any recording file (server-sent events)", "Feed of requests with status and timing", "Requests-per-second chart and shopper list", "Start paced demo traffic from a Bug Lab scenario"],
   },
   {
     to: "/benchmark",
@@ -123,7 +129,8 @@ export const CODE_MAP = [
   ["Library", "src/ghostbug/ordering.py", "happens-before relation, nearest and random order search, trigger pairs."],
   ["Library", "src/ghostbug/minimize.py", "ddmin delta debugging, find_minimal (the whole pipeline), verification, pytest generation."],
   ["Library", "src/ghostbug/cli.py", "The ghostbug command: replay, orders, minimize, dashboard."],
-  ["Dashboard", "src/ghostbug/dashboard/server.py", "FastAPI JSON API over the recordings folder; runs the pipeline; upload and delete; serves the web page."],
+  ["Dashboard", "src/ghostbug/dashboard/server.py", "FastAPI JSON API over the recordings folder; runs the pipeline with settings; saves investigations; live event stream; upload and delete; serves the web page."],
+  ["Dashboard", "src/ghostbug/dashboard/report.py", "Turns a saved investigation into a Markdown or standalone HTML report."],
   ["Dashboard", "dashboard/src/", "React web page (this one). Built into src/ghostbug/dashboard/static."],
   ["Demo", "examples/shop_app.py", "The demo shop with two planted bugs and on/off switches for them."],
   ["Demo", "examples/lab.py", "Bug Lab plugin: scenarios, bug switches, runs a scenario and records it."],
@@ -138,10 +145,14 @@ export const API_ROUTES = [
   ["PUT", "/api/recordings/{file}", "Upload a recording (body = .jsonl text). Every line is validated."],
   ["DELETE", "/api/recordings/{file}", "Delete a recording."],
   ["GET", "/api/recordings/{file}/sessions/{n}", "One session: requests, timings, crash, overlapping pairs."],
-  ["POST", "/api/recordings/{file}/sessions/{n}/analyze", "Run the pipeline: replay, reorder, shrink, verify, test."],
+  ["POST", "/api/recordings/{file}/sessions/{n}/analyze", "Run the pipeline: replay, reorder, shrink, verify, test. Optional settings body; the result is saved."],
+  ["GET", "/api/recordings/{file}/sessions/{n}/analysis", "The saved investigation of a session."],
+  ["GET", "/api/recordings/{file}/sessions/{n}/report?fmt=html|md", "Download the investigation as an HTML or Markdown report."],
+  ["GET", "/api/live/{file}", "Server-sent events: new events of a recording as they are written."],
   ["GET", "/api/lab/scenarios", "Bug Lab presets and the benchmark suite."],
   ["GET · PUT", "/api/lab/bugs", "Read or set the demo shop's bug switches."],
   ["POST", "/api/lab/run", "Run a scenario against the shop and record it into lab.jsonl."],
+  ["GET · POST", "/api/lab/live", "Start paced demo traffic into live.jsonl in the background, or read its state."],
 ];
 
 export const GLOSSARY = [

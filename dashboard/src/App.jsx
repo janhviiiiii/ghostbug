@@ -13,6 +13,7 @@ const Investigate = lazy(() => import("./pages/Investigate.jsx"));
 const Lab = lazy(() => import("./pages/Lab.jsx"));
 const Benchmark = lazy(() => import("./pages/Benchmark.jsx"));
 const Docs = lazy(() => import("./pages/Docs.jsx"));
+const Live = lazy(() => import("./pages/Live.jsx"));
 
 /** Which page a URL shows. */
 function pageFor(path, search, shared) {
@@ -25,6 +26,7 @@ function pageFor(path, search, shared) {
     case "/": return <Home {...shared} />;
     case "/sessions": return <Sessions {...shared} />;
     case "/lab": return <Lab {...shared} />;
+    case "/live": return <Live {...shared} />;
     case "/benchmark": return <Benchmark {...shared} />;
     case "/docs": return <Docs {...shared} />;
     default: return <NotFound />;
@@ -82,6 +84,7 @@ export default function App() {
         <nav className="footer-links">
           <Link to="/sessions">Sessions</Link>
           <Link to="/lab">Bug Lab</Link>
+          <Link to="/live">Live</Link>
           <Link to="/benchmark">Benchmark</Link>
           <Link to="/docs">Docs</Link>
           <a href="/api/docs" target="_blank" rel="noreferrer">API ↗</a>

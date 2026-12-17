@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SectionTitle } from "./Crash.jsx";
 import { Reveal } from "../motion.jsx";
+import { api } from "../api.js";
 
 function shortBody(body) {
   if (!body) return null;
@@ -12,7 +13,7 @@ function shortBody(body) {
   }
 }
 
-export default function Answer({ session, analysis, running, investigate, info, onOpen, file }) {
+export default function Answer({ session, analysis, running, investigate, info, onOpen, file, index }) {
   if (!analysis) {
     return (
       <section className="section wrap" id="answer">
@@ -75,6 +76,23 @@ export default function Answer({ session, analysis, running, investigate, info, 
       )}
 
       <RegressionTest source={a.regression_test} file={file} />
+
+      {a.saved && (
+        <Reveal className="glass spot report-card">
+          <div>
+            <div className="eyebrow">Investigation report</div>
+            <h3>Take the finding with you</h3>
+            <p className="muted small">
+              Summary, crash, ordering, minimal steps and the regression test in one file, for a bug ticket or a
+              project report. Saved {new Date(a.saved.analyzed_at * 1000).toLocaleString()}.
+            </p>
+          </div>
+          <div className="row">
+            <a className="btn btn-ghost" href={api.reportUrl(file, index, "md")}>⤓ Markdown</a>
+            <a className="btn btn-primary" href={api.reportUrl(file, index, "html")}>⤓ HTML report</a>
+          </div>
+        </Reveal>
+      )}
     </section>
   );
 }

@@ -6,7 +6,7 @@ import { SectionTitle } from "./Crash.jsx";
 const STEPS = ["Capture", "Replay", "Reorder", "Shrink", "Verify"];
 
 /** The five steps, told in plain language, revealed one after another when the results arrive. */
-export default function Investigation({ session, analysis, running, runError, seconds, info, investigate, onOpen }) {
+export default function Investigation({ session, analysis, running, runError, seconds, info, investigate, settings, setSettings, onOpen }) {
   // How many steps are finished. Capture is done as soon as there is a recording.
   const [shown, setShown] = useState(analysis ? 5 : 1);
   useEffect(() => {
@@ -131,10 +131,18 @@ export default function Investigation({ session, analysis, running, runError, se
           </div>
           <Ring value={shown / 5} label={running ? "…" : STEPS[Math.min(shown, 5) - 1]} spinning={running} />
           <Terminal session={session} analysis={a} shown={shown} running={running} />
+          <Settings settings={settings} setSettings={setSettings} info={info} disabled={running} />
           {!a && (
             <button className="btn btn-primary wide shine" onClick={investigate} disabled={!info?.can_analyze || running}>
               {running ? <><span className="spinner" /> Investigating…</> : "▶ Start the investigation"}
             </button>
+          )}
+          {a?.saved && !running && (
+            <div className="saved-note small">
+              <span className="status status-ok">✓ Saved</span>{" "}
+              <span className="muted">{new Date(a.saved.analyzed_at * 1000).toLocaleString()} · {a.saved.settings.verify_runs} checks · up to {a.saved.settings.max_orders} orders{a.saved.settings.runs_per_test > 1 ? ` · ${a.saved.settings.min_hits}/${a.saved.settings.runs_per_test} hits` : ""}</span>
+              <button className="btn-link" onClick={investigate} disabled={!info?.can_analyze}>↻ Run again</button>
+            </div>
           )}
           {a && shown >= 5 && (
             <a className="btn btn-primary wide shine" href="#answer">
@@ -145,6 +153,36 @@ export default function Investigation({ session, analysis, running, runError, se
         </aside>
       </div>
     </section>
+  );
+}
+
+/** How hard the investigation tries. The same knobs as `ghostbug minimize` on the command line. */
+function Settings({ settings, setSettings, info, disabled }) {
+  const verify = settings.verify_runs ?? info?.verify_runs ?? 20;
+  const set = (k, v, lo, hi) => {
+    const n = Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
+    setSettings((s) => {
+      const next = { ...s, [k]: n };
+      if (next.min_hits > next.runs_per_test) next.min_hits = next.runs_per_test;
+      return next;
+    });
+  };
+  const field = (k, label, value, lo, hi, help) => (
+    <label className="setting" title={help}>
+      <span>{label}</span>
+      <input className="field field-qty" type="number" min={lo} max={hi} value={value} disabled={disabled}
+        onChange={(e) => set(k, e.target.value, lo, hi)} />
+    </label>
+  );
+  return (
+    <details className="settings">
+      <summary className="mono">⚙ Settings</summary>
+      {field("verify_runs", "Verification replays", verify, 0, 200, "How many times the minimal sequence is replayed to measure reliability")}
+      {field("max_orders", "Max orders to try", settings.max_orders, 1, 2000, "Upper limit for the ordering search when the recorded order does not crash")}
+      {field("runs_per_test", "Replays per candidate", settings.runs_per_test, 1, 20, "For flaky bugs: replay each candidate several times")}
+      {field("min_hits", "Crashes needed", settings.min_hits, 1, settings.runs_per_test, "How many of those replays must crash to count it as crashing")}
+      <p className="muted small">Raise replays per candidate for bugs that only crash some of the time.</p>
+    </details>
   );
 }
 

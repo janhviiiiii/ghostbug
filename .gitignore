@@ -9,3 +9,7 @@ build/
 recordings/
 *.jsonl
 node_modules/
+report/_data/
+report/media/videos/_tmp/
+report/media/videos/
+report/_capture.log

@@ -8,6 +8,7 @@ export const PAGES = [
   { to: "/sessions", label: "Sessions", match: (p) => p === "/sessions" },
   { to: null, label: "Investigate", match: (p) => p.startsWith("/sessions/") },
   { to: "/lab", label: "Bug Lab", match: (p) => p === "/lab" },
+  { to: "/live", label: "Live", match: (p) => p === "/live" },
   { to: "/benchmark", label: "Benchmark", match: (p) => p === "/benchmark" },
   { to: "/docs", label: "Docs", match: (p) => p === "/docs" },
 ];

@@ -169,10 +169,16 @@ export default function Sessions({ recordings, info, refresh }) {
                 </div>
                 <Meter value={s.requests} max={biggest} />
                 <div className="session-where mono small">{s.failure ? s.failure.request_name : "every request answered"}</div>
+                {s.investigated && (
+                  <div className="investigated small" title={`Investigated ${new Date(s.investigated.at * 1000).toLocaleString()}`}>
+                    <span className="status status-ok">✓ Investigated</span>
+                    <span className="mono">{s.investigated.from} → <b className="hot">{s.investigated.to}</b> requests</span>
+                  </div>
+                )}
                 <div className="muted small">{when(s.started_at)}</div>
                 <div className="row session-actions">
                   <Link className="btn btn-pill" to={sessionPath(rec.file, s.index)}>Open →</Link>
-                  {s.failure && info?.can_analyze && (
+                  {s.failure && info?.can_analyze && !s.investigated && (
                     <Link className="btn btn-pill btn-pill-hot" to={sessionPath(rec.file, s.index, true)}>▶ Investigate</Link>
                   )}
                 </div>
