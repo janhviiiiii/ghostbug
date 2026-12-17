@@ -1,0 +1,65 @@
+import { offset } from "../format.js";
+
+export default function Crash({ session, analysis, onOpen }) {
+  const f = session.failure;
+  const r = session.request_list[f.index];
+  const hidden = analysis && !analysis.recorded_order_fails;
+
+  return (
+    <section className="section wrap" id="crash">
+      <SectionTitle n="02" plain="What went" accent="wrong" />
+      <div className="crash-grid">
+        <div className="glass crash-card">
+          <div className="eyebrow eyebrow-bad">✕ The app crashed</div>
+          <div className="crash-endpoint mono">
+            <span className="method">{r.method}</span> {r.path}
+          </div>
+          <div className="crash-code">
+            returned <strong>HTTP {f.status}</strong> · {f.exception_type || "server error"}
+          </div>
+          {f.message && <p className="crash-message mono">“{f.message}”</p>}
+          <p className="muted">
+            Request <strong>#{f.index + 1}</strong> of {session.requests}, {offset(r.start_ms)} into the session.
+          </p>
+          <div className="row">
+            <button className="btn btn-ghost" onClick={() => onOpen(f.index)}>Open this request</button>
+          </div>
+          {f.traceback && (
+            <details className="trace">
+              <summary>Show the Python traceback</summary>
+              <pre className="code">{f.traceback}</pre>
+            </details>
+          )}
+        </div>
+
+        <div className="glass explain-card">
+          <div className="eyebrow">Why bugs like this are hard</div>
+          <p>
+            A crash log tells you <em>where</em> the app failed, not <em>why</em>. The real cause is usually an
+            earlier request that left the app in a bad state, buried among hundreds of others.
+          </p>
+          <p>
+            Worse, when two requests arrive at almost the same moment, the server may handle them in either order.
+            Replay the log exactly as written and the crash may simply not happen: the bug vanishes when you look
+            for it. That is a <strong>ghost bug</strong>.
+          </p>
+          {hidden && (
+            <p className="callout">
+              This crash is one of them: replayed in the recorded order, it does <strong>not</strong> happen.
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function SectionTitle({ n, plain, accent, after }) {
+  return (
+    <h2 className="section-title">
+      <span className="display">{plain}</span> <span className="accent-word">{accent}</span>
+      {after && <> <span className="display">{after}</span></>}
+      <sup className="mono">({n})</sup>
+    </h2>
+  );
+}

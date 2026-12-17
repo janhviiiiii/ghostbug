@@ -14,18 +14,16 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 | 4. Minimization (delta debugging + regression test output) | done |
 | 5. Web dashboard (React + FastAPI) | done |
 
-## Quick start: see the dashboard
+## Run the demo (one step)
 
-```powershell
-cd D:\MCA_PROJECTS\ghostbug
-.\.venv\Scripts\Activate.ps1
-uvicorn examples.shop_app:app            # terminal 1: the demo shop
-python -m examples.busy_client           # terminal 2: busy traffic that hits the bug; then Ctrl+C terminal 1
-ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear
-```
+**Double-click `run-demo.bat`** in the project folder.
 
-Open http://127.0.0.1:8001 and press **Find minimal reproduction**
-(or open http://127.0.0.1:8001/?analyze=1 to run it straight away).
+It records the demo shop's crash, starts the dashboard and opens http://127.0.0.1:8001 in your browser.
+Press **Start the investigation** on the page. Keep the black window open while you use the dashboard;
+close it (or press Ctrl+C) to stop.
+
+From a terminal instead: `.\.venv\Scripts\python -m examples.demo`. Run it again for a fresh
+recording; it shows up as a new session in the menu at the top of the page after **Refresh**.
 
 ## Setup (Windows, PowerShell)
 

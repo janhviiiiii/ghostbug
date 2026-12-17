@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
-import Sidebar from "./components/Sidebar.jsx";
-import SessionView from "./components/SessionView.jsx";
+import Nav from "./components/Nav.jsx";
+import Hero from "./components/Hero.jsx";
+import Crash from "./components/Crash.jsx";
+import Investigation from "./components/Investigation.jsx";
+import Answer from "./components/Answer.jsx";
+import Timeline from "./components/Timeline.jsx";
+import HowItWorks from "./components/HowItWorks.jsx";
+import RequestDrawer from "./components/RequestDrawer.jsx";
+import Empty from "./components/Empty.jsx";
 
-/** Pick what to show first: the newest session that failed, else the newest session. */
+/** Show the newest session that crashed first; otherwise the newest session. */
 function defaultSelection(recordings) {
   for (const rec of recordings) {
     const failed = [...rec.sessions].reverse().find((s) => s.failure);
-    if (failed) return { file: rec.file, index: failed.index };
+    if (failed) return `${rec.file}#${failed.index}`;
   }
   const first = recordings[0];
-  return first?.sessions.length ? { file: first.file, index: first.sessions.length - 1 } : null;
+  return first?.sessions.length ? `${first.file}#${first.sessions.length - 1}` : null;
 }
 
 export default function App() {
@@ -26,10 +33,8 @@ export default function App() {
       setRecordings(recs);
       setError(null);
       setSelected((current) => {
-        const stillThere = current && recs.some(
-          (r) => r.file === current.file && r.sessions.some((s) => s.index === current.index)
-        );
-        return stillThere ? current : defaultSelection(recs);
+        const keys = recs.flatMap((r) => r.sessions.map((s) => `${r.file}#${s.index}`));
+        return keys.includes(current) ? current : defaultSelection(recs);
       });
     } catch (e) {
       setError(e.message);
@@ -41,52 +46,96 @@ export default function App() {
   }, [refresh]);
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <Logo />
-          <span>GhostBug</span>
+    <>
+      <div className="backdrop" aria-hidden="true" />
+      <Nav recordings={recordings} selected={selected} onSelect={setSelected} onRefresh={refresh} info={info} />
+      {error && (
+        <div className="wrap">
+          <div className="notice notice-error">Could not reach the GhostBug server: {error}. Is <code>ghostbug dashboard</code> still running?</div>
         </div>
-        <span className="topbar-sub">capture · replay · minimize</span>
-        <div className="topbar-right">
-          {info && (
-            <span className={`pill ${info.can_analyze ? "pill-on" : ""}`} title={info.app || ""}>
-              {info.can_analyze ? `Replaying against ${info.app}` : "Browse only (start with --app to analyze)"}
-            </span>
-          )}
-          <button className="btn btn-ghost" onClick={refresh}>Refresh</button>
-        </div>
-      </header>
-
-      <div className="layout">
-        <Sidebar recordings={recordings} selected={selected} onSelect={setSelected} dir={info?.recordings_dir} />
-        <main className="main">
-          {error && <div className="notice notice-error">Could not reach the GhostBug API: {error}</div>}
-          {!error && recordings && recordings.length === 0 && <Empty dir={info?.recordings_dir} />}
-          {selected && <SessionView key={`${selected.file}#${selected.index}`} {...selected} info={info} />}
-        </main>
-      </div>
-    </div>
+      )}
+      {!error && recordings && !selected && <Empty dir={info?.recordings_dir} />}
+      {selected && <SessionPage key={selected} id={selected} info={info} />}
+      <HowItWorks />
+      <footer className="footer wrap">
+        <span className="mono">GHOSTBUG</span>
+        <span>Capture · Replay · Minimize</span>
+        <a href="#top" className="mono">Back to top ↑</a>
+      </footer>
+    </>
   );
 }
 
-function Empty({ dir }) {
-  return (
-    <div className="empty">
-      <h2>No recordings yet</h2>
-      <p>GhostBug looks for <code>.jsonl</code> files in <code>{dir}</code>.</p>
-      <p>Start the demo shop, send it some traffic, then press Refresh:</p>
-      <pre>{`uvicorn examples.shop_app:app\npython -m examples.busy_client`}</pre>
-    </div>
-  );
-}
+function SessionPage({ id, info }) {
+  const hash = id.lastIndexOf("#");
+  const file = id.slice(0, hash);
+  const index = Number(id.slice(hash + 1));
 
-export function Logo({ size = 22 }) {
+  const [session, setSession] = useState(null);
+  const [error, setError] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState(null);
+  const [seconds, setSeconds] = useState(null);
+  const [openRequest, setOpenRequest] = useState(null);
+
+  useEffect(() => {
+    api.session(file, index).then(setSession, (e) => setError(e.message));
+  }, [file, index]);
+
+  const investigate = useCallback(async () => {
+    setRunning(true);
+    setRunError(null);
+    const started = performance.now();
+    document.getElementById("investigation")?.scrollIntoView({ behavior: "smooth" });
+    try {
+      setAnalysis(await api.analyze(file, index));
+      setSeconds((performance.now() - started) / 1000);
+    } catch (e) {
+      setRunError(e.message);
+    } finally {
+      setRunning(false);
+    }
+  }, [file, index]);
+
+  // ?analyze=1 in the address bar starts the investigation on open (handy for demos).
+  useEffect(() => {
+    if (session?.failure && info?.can_analyze && new URLSearchParams(location.search).has("analyze")) {
+      investigate();
+    }
+  }, [session, info, investigate]);
+
+  const overlaps = useMemo(() => {
+    const map = new Map();
+    for (const [a, b] of session?.concurrent ?? []) {
+      map.set(a, [...(map.get(a) ?? []), b]);
+      map.set(b, [...(map.get(b) ?? []), a]);
+    }
+    return map;
+  }, [session]);
+
+  if (error) return <div className="wrap"><div className="notice notice-error">{error}</div></div>;
+  if (!session) return <div className="wrap loading mono">Loading session…</div>;
+
+  const req = openRequest != null ? session.request_list[openRequest] : null;
+  const ctx = { file, index, session, analysis, running, runError, seconds, info, investigate, onOpen: setOpenRequest };
+
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M16 3C9.9 3 6 7.6 6 13.5V28l3.3-2.6L12.7 28l3.3-2.6 3.3 2.6 3.4-2.6L26 28V13.5C26 7.6 22.1 3 16 3z" fill="var(--accent)" />
-      <circle cx="12" cy="14" r="2.2" fill="var(--surface-1)" />
-      <circle cx="20" cy="14" r="2.2" fill="var(--surface-1)" />
-    </svg>
+    <main>
+      <Hero {...ctx} />
+      {session.failure && <Crash {...ctx} />}
+      {session.failure && <Investigation {...ctx} />}
+      {session.failure && <Answer {...ctx} />}
+      <Timeline session={session} overlaps={overlaps} analysis={analysis} selected={openRequest} onOpen={setOpenRequest} />
+      {req && (
+        <RequestDrawer
+          request={req}
+          overlaps={overlaps.get(req.index) ?? []}
+          inMinimal={analysis?.minimal.includes(req.index)}
+          onOpen={setOpenRequest}
+          onClose={() => setOpenRequest(null)}
+        />
+      )}
+    </main>
   );
 }

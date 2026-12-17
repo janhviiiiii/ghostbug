@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { STATUS, duration, offset, statusKind } from "../format.js";
+import { SectionTitle } from "./Crash.jsx";
 
 const VIEWS = [
   { id: "all", label: "All" },
@@ -42,10 +43,15 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
   const pct = (ms) => `${(Math.max(0, ms) / total) * 100}%`;
 
   return (
-    <section className="card">
+    <section className="section wrap" id="requests">
+      <SectionTitle n="05" plain="Every" accent="request" />
+      <p className="lead">
+        Each bar is one request: where it starts is when it arrived, its length is how long the app took to answer.
+        Bars that overlap ran at the same time. Click any row to see exactly what was sent.
+      </p>
+      <div className="glass">
       <div className="card-head">
-        <h2>Request timeline</h2>
-        <span className="muted">{rows.length} of {session.request_list.length} requests</span>
+        <span className="muted mono small">Showing {rows.length} of {session.request_list.length} requests</span>
       </div>
 
       <div className="filters">
@@ -135,6 +141,7 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
           );
         })}
         {rows.length === 0 && <div className="muted pad">No requests match.</div>}
+      </div>
       </div>
 
       {tip && (

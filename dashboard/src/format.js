@@ -3,7 +3,7 @@ export function duration(ms) {
   if (ms === 0) return "0";
   if (ms < 1) return `${ms.toFixed(2)} ms`;
   if (ms < 1000) return `${Math.round(ms)} ms`;
-  return `${(ms / 1000).toFixed(2)} s`;
+  return `${parseFloat((ms / 1000).toFixed(2))} s`;
 }
 
 export function offset(ms) {
