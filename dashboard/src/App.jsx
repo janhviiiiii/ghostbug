@@ -3,7 +3,7 @@ import { api } from "./api.js";
 import Nav from "./components/Nav.jsx";
 import Home from "./pages/Home.jsx";
 import NotFound from "./pages/NotFound.jsx";
-import ScrollBug from "./components/ScrollBug.jsx";
+import ScrollHunter from "./components/ScrollHunter.jsx";
 import { Link, useRoute } from "./router.jsx";
 import { usePointerEffects } from "./motion.jsx";
 
@@ -88,7 +88,7 @@ export default function App() {
         </nav>
         <button className="btn-link mono" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>Back to top ↑</button>
       </footer>
-      <ScrollBug />
+      <ScrollHunter />
     </>
   );
 }
