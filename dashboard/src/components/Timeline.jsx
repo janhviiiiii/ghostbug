@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { STATUS, duration, offset, statusKind } from "../format.js";
 import { SectionTitle } from "./Crash.jsx";
+import { Reveal, useInView } from "../motion.jsx";
 
 const VIEWS = [
   { id: "all", label: "All" },
@@ -24,6 +25,7 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
   const [view, setView] = useState("all");
   const [query, setQuery] = useState("");
   const [tip, setTip] = useState(null);
+  const [listRef, listIn] = useInView({ threshold: 0.05 });
 
   const total = Math.max(session.duration_ms || 0, 1);
   const minimal = useMemo(() => new Set(analysis?.minimal ?? []), [analysis]);
@@ -45,10 +47,10 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
   return (
     <section className="section wrap" id="requests">
       <SectionTitle n="05" plain="Every" accent="request" />
-      <p className="lead">
+      <Reveal as="p" className="lead">
         Each bar is one request: where it starts is when it arrived, its length is how long the app took to answer.
         Bars that overlap ran at the same time. Click any row to see exactly what was sent.
-      </p>
+      </Reveal>
       <div className="glass">
       <div className="card-head">
         <span className="muted mono small">Showing {rows.length} of {session.request_list.length} requests</span>
@@ -87,7 +89,7 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
         </div>
       </div>
 
-      <div className="timeline" role="table" aria-label="Requests over time">
+      <div ref={listRef} className={`timeline ${listIn ? "rows-in" : ""}`} role="table" aria-label="Requests over time">
         <div className="tl-row tl-header" role="row">
           <span role="columnheader">#</span>
           <span role="columnheader">Arrived</span>
@@ -111,7 +113,7 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
             kind === "server" && "is-failed",
           ].filter(Boolean).join(" ");
           return (
-            <div key={r.index} role="row" className={classes} onClick={() => onOpen(r.index)}>
+            <div key={r.index} role="row" className={classes} onClick={() => onOpen(r.index)} style={{ "--d": `${Math.min(r.index, 30) * 25}ms` }}>
               <span className="tl-index" role="cell">{r.index + 1}</span>
               <span className="tl-time" role="cell">{offset(start)}</span>
               <span className="tl-req" role="cell">

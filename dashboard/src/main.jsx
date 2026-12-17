@@ -10,6 +10,9 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./styles.css";
 
+// ?still=1 shows the page with every animation finished (for screenshots and printing).
+if (new URLSearchParams(location.search).has("still")) document.documentElement.dataset.still = "";
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <App />

@@ -9,6 +9,9 @@ import Timeline from "./components/Timeline.jsx";
 import HowItWorks from "./components/HowItWorks.jsx";
 import RequestDrawer from "./components/RequestDrawer.jsx";
 import Empty from "./components/Empty.jsx";
+import { Marquee, usePointerEffects } from "./motion.jsx";
+
+const TICKER = ["Capture", "Replay", "Reorder", "Shrink", "Verify", "Find the ghost"];
 
 /** Show the newest session that crashed first; otherwise the newest session. */
 function defaultSelection(recordings) {
@@ -45,9 +48,12 @@ export default function App() {
     refresh();
   }, [refresh]);
 
+  usePointerEffects();
+
   return (
     <>
       <div className="backdrop" aria-hidden="true" />
+      <div className="scanlines" aria-hidden="true" />
       <Nav recordings={recordings} selected={selected} onSelect={setSelected} onRefresh={refresh} info={info} />
       {error && (
         <div className="wrap">
@@ -56,6 +62,7 @@ export default function App() {
       )}
       {!error && recordings && !selected && <Empty dir={info?.recordings_dir} />}
       {selected && <SessionPage key={selected} id={selected} info={info} />}
+      <Marquee words={TICKER} reverse />
       <HowItWorks />
       <footer className="footer wrap">
         <span className="mono">GHOSTBUG</span>
@@ -123,6 +130,7 @@ function SessionPage({ id, info }) {
   return (
     <main>
       <Hero {...ctx} />
+      <Marquee words={TICKER} />
       {session.failure && <Crash {...ctx} />}
       {session.failure && <Investigation {...ctx} />}
       {session.failure && <Answer {...ctx} />}

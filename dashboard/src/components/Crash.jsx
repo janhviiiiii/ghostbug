@@ -1,4 +1,5 @@
 import { offset } from "../format.js";
+import { Reveal, useInView } from "../motion.jsx";
 
 export default function Crash({ session, analysis, onOpen }) {
   const f = session.failure;
@@ -9,9 +10,9 @@ export default function Crash({ session, analysis, onOpen }) {
     <section className="section wrap" id="crash">
       <SectionTitle n="02" plain="What went" accent="wrong" />
       <div className="crash-grid">
-        <div className="glass crash-card">
-          <div className="eyebrow eyebrow-bad">✕ The app crashed</div>
-          <div className="crash-endpoint mono">
+        <Reveal className="glass spot crash-card">
+          <div className="eyebrow eyebrow-bad"><span className="live-dot live-dot-bad" aria-hidden="true" /> The app crashed</div>
+          <div className="crash-endpoint mono glitch" data-text={`${r.method} ${r.path}`}>
             <span className="method">{r.method}</span> {r.path}
           </div>
           <div className="crash-code">
@@ -22,7 +23,7 @@ export default function Crash({ session, analysis, onOpen }) {
             Request <strong>#{f.index + 1}</strong> of {session.requests}, {offset(r.start_ms)} into the session.
           </p>
           <div className="row">
-            <button className="btn btn-ghost" onClick={() => onOpen(f.index)}>Open this request</button>
+            <button className="btn btn-ghost" onClick={() => onOpen(f.index)}>Open this request →</button>
           </div>
           {f.traceback && (
             <details className="trace">
@@ -30,9 +31,9 @@ export default function Crash({ session, analysis, onOpen }) {
               <pre className="code">{f.traceback}</pre>
             </details>
           )}
-        </div>
+        </Reveal>
 
-        <div className="glass explain-card">
+        <Reveal className="glass spot explain-card" delay={120}>
           <div className="eyebrow">Why bugs like this are hard</div>
           <p>
             A crash log tells you <em>where</em> the app failed, not <em>why</em>. The real cause is usually an
@@ -48,17 +49,20 @@ export default function Crash({ session, analysis, onOpen }) {
               This crash is one of them: replayed in the recorded order, it does <strong>not</strong> happen.
             </p>
           )}
-        </div>
+        </Reveal>
       </div>
     </section>
   );
 }
 
+/** Big section heading: a solid word, an accent word, and a small section number. Slides in on scroll. */
 export function SectionTitle({ n, plain, accent, after }) {
+  const [ref, inView] = useInView({ threshold: 0.3 });
   return (
-    <h2 className="section-title">
-      <span className="display">{plain}</span> <span className="accent-word">{accent}</span>
-      {after && <> <span className="display">{after}</span></>}
+    <h2 ref={ref} className={`section-title ${inView ? "in" : ""}`}>
+      {plain && <span className="line-mask"><span className="line display">{plain}</span></span>}{" "}
+      <span className="line-mask"><span className="line accent-word" style={{ animationDelay: "120ms" }}>{accent}</span></span>
+      {after && <>{" "}<span className="line-mask"><span className="line display" style={{ animationDelay: "220ms" }}>{after}</span></span></>}
       <sup className="mono">({n})</sup>
     </h2>
   );

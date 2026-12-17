@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SectionTitle } from "./Crash.jsx";
+import { Reveal } from "../motion.jsx";
 
 function shortBody(body) {
   if (!body) return null;
@@ -16,7 +17,7 @@ export default function Answer({ session, analysis, running, investigate, info, 
     return (
       <section className="section wrap" id="answer">
         <SectionTitle n="04" plain="The" accent="answer" />
-        <div className="glass placeholder">
+        <div className="glass spot placeholder">
           <p>The answer appears here after the investigation: the few requests that cause the crash, and a test you can keep.</p>
           <button className="btn btn-primary" onClick={investigate} disabled={!info?.can_analyze || running}>
             {running ? <><span className="spinner" /> Investigating…</> : "▶ Start the investigation"}
@@ -33,11 +34,11 @@ export default function Answer({ session, analysis, running, investigate, info, 
   return (
     <section className="section wrap" id="answer">
       <SectionTitle n="04" plain="" accent={`${a.minimal.length} steps`} after="to the crash" />
-      <p className="lead">
+      <Reveal as="p" className="lead">
         Out of {a.request_count} requests, only these {a.minimal.length} are needed. Send them to the app in this
         order and it crashes, {a.verification ? `${a.verification.reproduced} times out of ${a.verification.runs}` : "every time"}.
         Leave any one out and it doesn't.
-      </p>
+      </Reveal>
 
       <ol className="steps-flow">
         {a.minimal.map((i, k) => {
@@ -45,7 +46,7 @@ export default function Answer({ session, analysis, running, investigate, info, 
           const last = k === a.minimal.length - 1;
           const isTrigger = trigger && (i === trigger.first || i === trigger.second);
           return (
-            <li key={i} className={`flow-card glass ${last ? "flow-crash" : ""}`}>
+            <li key={i} className={`flow-card glass spot tilt ${last ? "flow-crash" : ""}`} style={{ animationDelay: `${k * 120}ms` }}>
               <button className="flow-inner" onClick={() => onOpen(i)}>
                 <span className="flow-n mono">{String(k + 1).padStart(2, "0")}</span>
                 <span className="flow-method mono">{r.method}</span>
@@ -67,10 +68,10 @@ export default function Answer({ session, analysis, running, investigate, info, 
       </ol>
 
       {trigger && (
-        <p className="callout">
+        <Reveal as="p" className="callout">
           <strong>Order matters:</strong> request #{trigger.first + 1} must be handled before #{trigger.second + 1}. They
           arrived the other way round, which is why the plain replay missed it.
-        </p>
+        </Reveal>
       )}
 
       <RegressionTest source={a.regression_test} file={file} />
@@ -94,7 +95,7 @@ function RegressionTest({ source, file }) {
   };
 
   return (
-    <div className="glass test-card">
+    <Reveal className="glass spot test-card">
       <div className="test-head">
         <div>
           <div className="eyebrow">A test you can keep</div>
@@ -110,6 +111,6 @@ function RegressionTest({ source, file }) {
         </div>
       </div>
       <pre className="code code-scroll">{source}</pre>
-    </div>
+    </Reveal>
   );
 }

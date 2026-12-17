@@ -1,73 +1,71 @@
-import { count, duration, when } from "../format.js";
-import { Ghost } from "./Ghost.jsx";
+import { duration, when } from "../format.js";
+import { CountUp, Lines, Scramble } from "../motion.jsx";
+import Radar from "./Radar.jsx";
 
-export default function Hero({ file, index, session, analysis, running, info, investigate }) {
+export default function Hero({ file, index, session, analysis, running, info, investigate, onOpen }) {
   const crashed = !!session.failure;
+  const n = session.events.toLocaleString();
   return (
-    <section className="hero wrap">
+    <section className="hero wrap" id="top">
       <div className="hero-text">
-        <div className="eyebrow">(01) · {file} · session {index + 1} · recorded {when(session.started_at)}</div>
-        {crashed ? (
-          <h1 className="display">
-            One crash.<br />
-            <span className="accent-word">{count(session.events)}</span> events.<br />
-            Find what matters.
-          </h1>
-        ) : (
-          <h1 className="display">
-            <span className="accent-word">{count(session.events)}</span> events.<br />
-            No crash.
-          </h1>
-        )}
-        <p className="lead">
+        <div className="eyebrow">
+          <span className="live-dot" aria-hidden="true" />
+          <Scramble text={`(01) · ${file} · session ${index + 1} · ${when(session.started_at)}`} />
+        </div>
+        <h1 className="display hero-title">
+          {crashed ? (
+            <Lines lines={["One crash.", <><span className="accent-word">{n}</span> events.</>, <>Find the <span className="hot">ghost.</span></>]} />
+          ) : (
+            <Lines lines={[<><span className="accent-word">{n}</span> events.</>, "No crash."]} />
+          )}
+        </h1>
+        <p className="lead fade-up" style={{ animationDelay: "450ms" }}>
           <strong>GhostBug is a debugging tool for web apps.</strong> It records every request an app receives.
           When the app crashes, GhostBug replays the recording on a fresh copy of the app, works out which
-          order of events caused the crash, and cuts the recording down to the few steps a developer needs to fix it.
+          order of events caused the crash, and cuts it down to the few steps a developer needs to fix it.
         </p>
-        {crashed ? (
-          <div className="hero-actions">
-            {analysis ? (
-              <a className="btn btn-primary" href="#answer">See the {analysis.minimal.length} steps that cause it ↓</a>
-            ) : (
-              <button className="btn btn-primary" onClick={investigate} disabled={!info?.can_analyze || running}>
-                {running ? <><span className="spinner" /> Investigating…</> : "▶ Start the investigation"}
-              </button>
-            )}
-            <a className="btn btn-ghost" href="#how">How does it work?</a>
-          </div>
-        ) : (
-          <p className="lead muted">This session finished without errors, so there is nothing to investigate. Pick a session marked ✕ in the menu at the top.</p>
-        )}
+        <div className="hero-actions fade-up" style={{ animationDelay: "600ms" }}>
+          {crashed && (analysis ? (
+            <a className="btn btn-primary shine" href="#answer">See the {analysis.minimal.length} steps that cause it <span className="arrow-bob">↓</span></a>
+          ) : (
+            <button className="btn btn-primary shine" onClick={investigate} disabled={!info?.can_analyze || running}>
+              {running ? <><span className="spinner" /> Investigating…</> : <>▶ Start the investigation</>}
+            </button>
+          ))}
+          <a className="btn btn-ghost" href="#how">How does it work?</a>
+        </div>
+        {!crashed && <p className="muted">Nothing to investigate in this session. Pick a session marked ✕ in the menu at the top.</p>}
         {crashed && !info?.can_analyze && (
-          <p className="notice">Investigation is off: start the dashboard with <code>--app</code> and <code>--reset</code> (the launcher does this for you).</p>
+          <p className="notice">Investigation is off: start the dashboard with <code>--app</code> and <code>--reset</code> (run-demo.bat does this for you).</p>
         )}
       </div>
-      <div className="hero-art" aria-hidden="true">
-        <div className="hero-glow" />
-        <Ghost size={220} className="float" />
+
+      <div className="hero-art fade-in" style={{ animationDelay: "200ms" }}>
+        <Radar session={session} onOpen={onOpen} />
       </div>
 
       <div className="stats">
-        <Stat value={count(session.events)} label="Events captured" />
-        <Stat value={count(session.requests)} label="Requests to the app" />
-        <Stat value={count(session.concurrent.length)} label="Pairs that ran at the same time" />
+        <Stat value={session.events} label="Events captured" />
+        <Stat value={session.requests} label="Requests to the app" />
+        <Stat value={session.concurrent.length} label="Pairs that ran at the same time" tone="hot" />
         <Stat
-          value={crashed ? "1" : "0"}
+          value={crashed ? 1 : 0}
           label={crashed ? `Crash · ${session.failure.exception_type || `HTTP ${session.failure.status}`}` : "Crashes"}
           tone={crashed ? "bad" : "good"}
+          mark={crashed ? "✕" : "✓"}
         />
       </div>
-      <div className="hero-foot mono muted">Session length {duration(session.duration_ms)}</div>
+      <div className="hero-foot mono">Session length {duration(session.duration_ms)} · scroll ↓</div>
     </section>
   );
 }
 
-function Stat({ value, label, tone }) {
+function Stat({ value, label, tone, mark }) {
   return (
-    <div className="stat">
+    <div className="stat spot">
       <div className={`stat-value ${tone ? `stat-${tone}` : ""}`}>
-        {value}
-        {tone && <span className="stat-mark" aria-hidden="true">{tone === "bad" ? "✕" : "✓"}</span>}
+        <CountUp value={value} />
+        {mark && <span className="stat-mark" aria-hidden="true">{mark}</span>}
       </div>
       <div className="stat-label">{label}</div>
     </div>

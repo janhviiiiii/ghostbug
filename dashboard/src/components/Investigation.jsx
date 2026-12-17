@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { count, duration } from "../format.js";
+import { useInView } from "../motion.jsx";
 import { SectionTitle } from "./Crash.jsx";
 
 const STEPS = ["Capture", "Replay", "Reorder", "Shrink", "Verify"];
 
 /** The five steps, told in plain language, revealed one after another when the results arrive. */
 export default function Investigation({ session, analysis, running, runError, seconds, info, investigate, onOpen }) {
-  // How many steps are shown as finished. Capture is done as soon as there is a recording.
+  // How many steps are finished. Capture is done as soon as there is a recording.
   const [shown, setShown] = useState(analysis ? 5 : 1);
   useEffect(() => {
     if (!analysis) return setShown(1);
@@ -15,11 +16,12 @@ export default function Investigation({ session, analysis, running, runError, se
       n += 1;
       setShown(n);
       if (n >= 5) clearInterval(timer);
-    }, 450);
+    }, 700);
     return () => clearInterval(timer);
   }, [analysis]);
 
   const a = analysis;
+  const short = (i) => `#${i + 1} ${session.request_list[i].path.split("/").pop()}`;
   const label = (i) => `#${i + 1} ${session.request_list[i].path}`;
   const state = (i) => (i < shown ? "done" : running && i === shown ? "active" : "pending");
 
@@ -41,11 +43,11 @@ export default function Investigation({ session, analysis, running, runError, se
               Start a fresh copy of the app and send it the same requests, in the order they arrived. If it crashes
               the same way, the bug is reproducible as it stands.
             </p>
-            {a && (
+            {a && shown > 1 && (
               <Result bad={a.recorded_order_fails}>
                 {a.recorded_order_fails
-                  ? "It crashed again: the recorded order is enough to reproduce it."
-                  : "No crash. Replayed in the recorded order, the bug hides."}
+                  ? "✕ It crashed again: the recorded order is enough to reproduce it."
+                  : "✓ No crash. Replayed in the recorded order, the bug hides."}
               </Result>
             )}
           </Step>
@@ -56,27 +58,30 @@ export default function Investigation({ session, analysis, running, runError, se
               time, so the server could have handled them in either order. GhostBug only tries orders that were
               really possible, closest to the recording first.
             </p>
-            {a && !a.ordering && <Result>Not needed: the recorded order already crashes.</Result>}
-            {a?.ordering && (
+            {a && shown > 2 && !a.ordering && <Result>Not needed: the recorded order already crashes.</Result>}
+            {a?.ordering && shown > 2 && (
               <>
                 <Result bad>
-                  Tried {a.ordering.tries} possible orders. The crash appears {a.ordering.distance === 1 ? "after a single swap" : `after ${a.ordering.distance} swaps`}.
+                  ✕ Tried {a.ordering.tries} possible orders. The crash appears {a.ordering.distance === 1 ? "after a single swap" : `after ${a.ordering.distance} swaps`}.
                 </Result>
                 {a.ordering.triggers.map((t) => (
-                  <div className="swap" key={`${t.first}-${t.second}`}>
-                    <div className="swap-row">
-                      <span className="swap-tag">As recorded</span>
-                      <Chip onClick={() => onOpen(t.second)}>{label(t.second)}</Chip>
-                      <span className="arrow">→</span>
-                      <Chip onClick={() => onOpen(t.first)}>{label(t.first)}</Chip>
-                      <span className="status status-ok">✓ no crash</span>
-                    </div>
-                    <div className="swap-row">
-                      <span className="swap-tag">Swapped</span>
-                      <Chip hot onClick={() => onOpen(t.first)}>{label(t.first)}</Chip>
-                      <span className="arrow">→</span>
-                      <Chip hot onClick={() => onOpen(t.second)}>{label(t.second)}</Chip>
-                      <span className="status status-server">✕ crash</span>
+                  <div key={`${t.first}-${t.second}`}>
+                    <SwapViz first={short(t.second)} second={short(t.first)} />
+                    <div className="swap">
+                      <div className="swap-row">
+                        <span className="swap-tag">As recorded</span>
+                        <Chip onClick={() => onOpen(t.second)}>{label(t.second)}</Chip>
+                        <span className="arrow">→</span>
+                        <Chip onClick={() => onOpen(t.first)}>{label(t.first)}</Chip>
+                        <span className="status status-ok">✓ no crash</span>
+                      </div>
+                      <div className="swap-row">
+                        <span className="swap-tag">Swapped</span>
+                        <Chip hot onClick={() => onOpen(t.first)}>{label(t.first)}</Chip>
+                        <span className="arrow">→</span>
+                        <Chip hot onClick={() => onOpen(t.second)}>{label(t.second)}</Chip>
+                        <span className="status status-server">✕ crash</span>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -90,18 +95,11 @@ export default function Investigation({ session, analysis, running, runError, se
               after each cut. Any cut that still crashes is kept. It stops when removing any single request makes the
               crash go away.
             </p>
-            {a && (
+            {a && shown > 3 && (
               <>
-                <Funnel
-                  rows={[
-                    ["Events recorded", a.event_count],
-                    ["Requests", a.request_count],
-                    ["Requests up to the crash", a.ddmin.from],
-                    ["Requests that matter", a.ddmin.to],
-                  ]}
-                />
+                <Dissolve total={a.request_count} keep={a.minimal} onOpen={onOpen} />
                 <Result>
-                  {a.ddmin.from} → {a.ddmin.to} requests in {a.ddmin.replays} replays ({duration(a.ddmin.seconds * 1000)}).
+                  {a.request_count} → {a.ddmin.to} requests · {a.ddmin.replays} replays in {duration(a.ddmin.seconds * 1000)}
                 </Result>
               </>
             )}
@@ -109,17 +107,17 @@ export default function Investigation({ session, analysis, running, runError, se
 
           <Step name="Verify" state={state(4)} title="Make sure the short version really crashes">
             <p>Replay only the remaining requests many times, each on a brand-new copy of the app.</p>
-            {a?.verification && (
+            {a?.verification && shown > 4 && (
               <>
                 <div className="dots" role="img" aria-label={`${a.verification.reproduced} of ${a.verification.runs} runs crashed`}>
                   {Array.from({ length: a.verification.runs }, (_, i) => (
-                    <span key={i} className={`dot ${i < a.verification.reproduced ? "dot-bad" : "dot-good"}`}>
+                    <span key={i} className={`dot ${i < a.verification.reproduced ? "dot-bad" : "dot-good"}`} style={{ animationDelay: `${i * 45}ms` }}>
                       {i < a.verification.reproduced ? "✕" : "✓"}
                     </span>
                   ))}
                 </div>
                 <Result bad>
-                  Crashed in {a.verification.reproduced} of {a.verification.runs} runs ({Math.round(a.verification.rate * 100)}%). Reliable enough to debug.
+                  ✕ Crashed in {a.verification.reproduced} of {a.verification.runs} runs ({Math.round(a.verification.rate * 100)}%). Reliable enough to debug.
                 </Result>
               </>
             )}
@@ -131,29 +129,19 @@ export default function Investigation({ session, analysis, running, runError, se
             <span>Investigation</span>
             <span className="accent">{String(Math.min(shown, 5)).padStart(2, "0")} / 05</span>
           </div>
-          <Ring value={shown / 5} label={running ? "…" : STEPS[Math.min(shown, 5) - 1]} />
+          <Ring value={shown / 5} label={running ? "…" : STEPS[Math.min(shown, 5) - 1]} spinning={running} />
+          <Terminal session={session} analysis={a} shown={shown} running={running} />
           {!a && (
-            <>
-              <p className="muted small">
-                {running
-                  ? "Replaying the recording against a fresh copy of the app…"
-                  : "Steps 2 to 5 replay the recording against the real app. It takes a few seconds."}
-              </p>
-              <button className="btn btn-primary wide" onClick={investigate} disabled={!info?.can_analyze || running}>
-                {running ? <><span className="spinner" /> Investigating…</> : "▶ Start the investigation"}
-              </button>
-            </>
+            <button className="btn btn-primary wide shine" onClick={investigate} disabled={!info?.can_analyze || running}>
+              {running ? <><span className="spinner" /> Investigating…</> : "▶ Start the investigation"}
+            </button>
           )}
           {a && shown >= 5 && (
-            <>
-              <p className="small">Done{seconds ? ` in ${seconds.toFixed(1)} s` : ""}.</p>
-              <a className="btn btn-primary wide" href="#answer">See the answer ↓</a>
-            </>
+            <a className="btn btn-primary wide shine" href="#answer">
+              Done{seconds >= 0.2 ? ` in ${seconds.toFixed(1)} s` : ""} · see the answer <span className="arrow-bob">↓</span>
+            </a>
           )}
           {runError && <p className="notice notice-error small">{runError}</p>}
-          <div className="progress-bars" aria-hidden="true">
-            {STEPS.map((s, i) => <span key={s} className={i < shown ? "on" : ""} />)}
-          </div>
         </aside>
       </div>
     </section>
@@ -161,14 +149,16 @@ export default function Investigation({ session, analysis, running, runError, se
 }
 
 function Step({ name, title, state, children }) {
+  // The step's big name lights up as it scrolls into the middle of the screen.
+  const [ref, inView] = useInView({ rootMargin: "-25% 0px -35% 0px", threshold: 0 });
   return (
-    <li className={`story-step is-${state}`}>
+    <li ref={ref} className={`story-step is-${state} ${inView ? "in-view" : ""}`}>
       <div className="story-name display">{name}</div>
       <div className="story-dot" aria-hidden="true">{state === "active" && <span className="spinner small" />}</div>
       <div className="story-body">
         <h3>{title}</h3>
         {children}
-        {state === "active" && <p className="mono muted small">working…</p>}
+        {state === "active" && <p className="mono muted small typing">working</p>}
       </div>
     </li>
   );
@@ -182,32 +172,78 @@ function Chip({ hot, onClick, children }) {
   return <button className={`chip ${hot ? "chip-hot" : ""}`} onClick={onClick}>{children}</button>;
 }
 
-/** Bars on one shared scale, labelled directly. */
-function Funnel({ rows }) {
-  const max = Math.max(...rows.map(([, v]) => v));
+/** Two blocks that keep swapping places: recorded order passes, swapped order crashes. */
+function SwapViz({ first, second }) {
   return (
-    <div className="funnel">
-      {rows.map(([name, value], i) => (
-        <div className="funnel-row" key={name}>
-          <span className="funnel-name">{name}</span>
-          <span className="funnel-track">
-            <span
-              className={`funnel-bar ${i === rows.length - 1 ? "funnel-last" : ""}`}
-              style={{ width: `${Math.max((value / max) * 100, 1.2)}%` }}
-            />
-          </span>
-          <span className="funnel-value mono">{count(value)}</span>
-        </div>
-      ))}
+    <div className="swapviz" aria-hidden="true">
+      <div className="sv-track">
+        <span className="sv-block sv-a">{first}</span>
+        <span className="sv-block sv-b">{second}</span>
+        <span className="sv-check">checkout</span>
+      </div>
+      <div className="sv-result">
+        <span className="sv-ok">✓ no crash</span>
+        <span className="sv-bad">✕ crash</span>
+      </div>
     </div>
   );
 }
 
-function Ring({ value, label }) {
+/** Every request as a cell; all but the minimal ones dissolve away. */
+function Dissolve({ total, keep, onOpen }) {
+  const kept = useMemo(() => new Set(keep), [keep]);
+  const [ref, inView] = useInView({ threshold: 0.3 });
+  const delays = useMemo(() => Array.from({ length: total }, (_, i) => ((i * 7919) % 97) / 97), [total]);
+  return (
+    <div ref={ref} className={`dissolve ${inView ? "go" : ""}`}>
+      <div className="dissolve-grid">
+        {Array.from({ length: total }, (_, i) => (
+          <button
+            key={i}
+            className={`cell ${kept.has(i) ? "cell-keep" : ""}`}
+            style={{ transitionDelay: kept.has(i) ? "1.9s" : `${delays[i] * 1.6}s` }}
+            onClick={() => onOpen(i)}
+            title={`Request #${i + 1}`}
+            tabIndex={kept.has(i) ? 0 : -1}
+          />
+        ))}
+      </div>
+      <div className="dissolve-legend mono small">
+        <span><i className="cell cell-keep" /> needed for the crash ({keep.length})</span>
+        <span><i className="cell cell-gone" /> removed ({total - keep.length})</span>
+      </div>
+    </div>
+  );
+}
+
+/** A small console that prints what each step found. */
+function Terminal({ session, analysis: a, shown, running }) {
+  const lines = [`capture   ${count(session.events)} events, ${count(session.requests)} requests`];
+  if (a) {
+    lines.push(`replay    ${a.recorded_order_fails ? "✕ crash" : "✓ no crash (bug hides)"}`);
+    lines.push(a.ordering ? `reorder   ${a.ordering.tries} tried, ${a.ordering.distance} swap → ✕` : "reorder   not needed");
+    lines.push(`shrink    ${a.request_count} → ${a.ddmin.to} requests`);
+    if (a.verification) lines.push(`verify    ✕ ${a.verification.reproduced}/${a.verification.runs} runs crashed`);
+  }
+  const visible = lines.slice(0, shown);
+  return (
+    <div className="terminal mono" aria-live="polite">
+      {visible.map((l, i) => (
+        <div key={i} className="term-line"><span className="term-prompt">$</span> {l}</div>
+      ))}
+      <div className="term-line">
+        <span className="term-prompt">$</span> {running ? "replaying" : a && shown >= 5 ? "done" : "ready"}
+        <span className="caret" />
+      </div>
+    </div>
+  );
+}
+
+function Ring({ value, label, spinning }) {
   const r = 52;
   const c = 2 * Math.PI * r;
   return (
-    <div className="ring">
+    <div className={`ring ${spinning ? "ring-spin" : ""}`}>
       <svg viewBox="0 0 120 120" aria-hidden="true">
         <circle cx="60" cy="60" r={r} className="ring-track" />
         <circle cx="60" cy="60" r={r} className="ring-fill" strokeDasharray={c} strokeDashoffset={c * (1 - value)} />

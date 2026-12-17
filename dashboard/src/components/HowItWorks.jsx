@@ -1,4 +1,5 @@
 import { SectionTitle } from "./Crash.jsx";
+import { Reveal } from "../motion.jsx";
 
 const PARTS = [
   {
@@ -32,13 +33,13 @@ export default function HowItWorks() {
     <section className="section wrap" id="how">
       <SectionTitle n="06" plain="How it" accent="works" />
       <div className="how-grid">
-        {PARTS.map((p) => (
-          <article key={p.n} className="glass how-card">
-            <div className="how-n mono">{p.n}</div>
+        {PARTS.map((p, i) => (
+          <Reveal as="article" key={p.n} className="glass spot tilt how-card" delay={i * 110}>
+            <div className="how-n" aria-hidden="true">{p.n}</div>
             <h3 className="display">{p.name}</h3>
             <p>{p.plain}</p>
             <p className="how-tech mono">{p.tech}</p>
-          </article>
+          </Reveal>
         ))}
       </div>
     </section>
