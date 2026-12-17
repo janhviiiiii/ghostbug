@@ -12,7 +12,20 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 | 2. Replay (in-process ASGI replay + reproduction rate + CLI) | done |
 | 3. Ordering search (happens-before + nearest-first search + trigger detection) | done |
 | 4. Minimization (delta debugging + regression test output) | done |
-| 5. Web dashboard (React) | next |
+| 5. Web dashboard (React + FastAPI) | done |
+
+## Quick start: see the dashboard
+
+```powershell
+cd D:\MCA_PROJECTS\ghostbug
+.\.venv\Scripts\Activate.ps1
+uvicorn examples.shop_app:app            # terminal 1: the demo shop
+python -m examples.busy_client           # terminal 2: busy traffic that hits the bug; then Ctrl+C terminal 1
+ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear
+```
+
+Open http://127.0.0.1:8001 and press **Find minimal reproduction**
+(or open http://127.0.0.1:8001/?analyze=1 to run it straight away).
 
 ## Setup (Windows, PowerShell)
 
@@ -152,4 +165,24 @@ How it works:
 - Requests after the failing one are dropped first, because replay stops at the failure.
 - For flaky bugs, `--runs-per-test N --min-hits K` counts a subset as failing when K of N replays fail.
 - `--emit-test PATH` writes a pytest test that replays the minimal sequence. It fails while the bug is present and passes once it is fixed.
+
+## Dashboard
+
+`ghostbug dashboard` serves a web page over a folder of recordings (default `recordings/`, port 8001):
+
+- **Sidebar:** every recording file and its sessions, with failed sessions marked.
+- **Summary:** events, requests, overlapping request pairs and the failure, with its message and traceback.
+- **Find minimal reproduction:** runs the full pipeline (replay, ordering search, delta debugging, verification) and shows each step, the trigger pair, the minimal requests and a regression test to copy or download.
+- **Request timeline:** each request as a bar on a time axis, coloured by status (with icon and label). Filter by all, overlapping, errors or the minimal reproduction, or search by path. Click a row to see its body, headers and the events recorded inside it.
+
+Without `--app`, the dashboard only browses recordings. Python serves the JSON API under `/api` (documented at `/api/docs`) and the built page.
+
+The page is React, built with Vite into `src/ghostbug/dashboard/static`, so installing the package needs no Node. To work on the page:
+
+```powershell
+cd dashboard
+npm install
+npm run dev      # http://localhost:5173, forwards /api to a running `ghostbug dashboard`
+npm run build    # writes the page into the Python package
+```
 

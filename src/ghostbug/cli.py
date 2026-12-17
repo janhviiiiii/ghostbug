@@ -3,6 +3,7 @@
     ghostbug replay recordings/shop.jsonl --app examples.shop_app:replay_app
     ghostbug orders recordings/shop.jsonl --app examples.shop_app:replay_app
     ghostbug minimize recordings/shop.jsonl --app examples.shop_app:replay_app --emit-test tests/test_bug.py
+    ghostbug dashboard --dir recordings --app examples.shop_app:replay_app
 """
 
 from __future__ import annotations
@@ -143,6 +144,32 @@ def _minimize(args: argparse.Namespace) -> int:
     return 0
 
 
+def _dashboard(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from ghostbug.dashboard.server import STATIC, create_dashboard_app
+    except ImportError:
+        print('the dashboard needs fastapi and uvicorn: pip install "ghostbug[dashboard]"')
+        return 2
+    app = create_dashboard_app(
+        args.dir,
+        app_factory=import_target(args.app) if args.app else None,
+        reset=import_target(args.reset) if args.reset else None,
+        app_target=args.app,
+        reset_target=args.reset,
+        verify_runs=args.verify_runs,
+    )
+    if not (STATIC / "index.html").is_file():
+        print("note: the web page is not built; only the API is served (cd dashboard; npm run build)")
+    url = f"http://{args.host}:{args.port}"
+    print(f"GhostBug dashboard: {url}   (Ctrl+C to stop)")
+    if not args.app:
+        print("browsing only: pass --app (and --reset) to enable 'Find minimal reproduction'")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("recording", help="a .jsonl file written by the Recorder")
     p.add_argument("--app", required=True,
@@ -185,6 +212,16 @@ def main(argv: list[str] | None = None) -> int:
                     help="replays of the minimal sequence to measure reliability (default 20)")
     mp.add_argument("--emit-test", metavar="PATH", help="write a pytest regression test for the minimal sequence")
     mp.set_defaults(func=_minimize)
+
+    dp = sub.add_parser("dashboard", help="open the web dashboard for a folder of recordings")
+    dp.add_argument("--dir", default="recordings", help="folder of .jsonl recordings (default: recordings)")
+    dp.add_argument("--app", help="module:factory to replay against; enables analysis")
+    dp.add_argument("--reset", help="module:callable run before each replay")
+    dp.add_argument("--host", default="127.0.0.1")
+    dp.add_argument("--port", type=int, default=8001)
+    dp.add_argument("--verify-runs", type=int, default=20,
+                    help="replays of the minimal sequence to measure reliability (default 20)")
+    dp.set_defaults(func=_dashboard)
 
     args = parser.parse_args(argv)
     return args.func(args)

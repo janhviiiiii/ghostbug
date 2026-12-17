@@ -8,3 +8,4 @@ build/
 .pip-cache/
 recordings/
 *.jsonl
+node_modules/
