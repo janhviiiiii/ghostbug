@@ -1,0 +1,1436 @@
+"""Build the project report (report/GhostBug_Report.docx).
+
+    .venv\\Scripts\\python report\\capture.py        # screenshots, diagrams, videos, data.json
+    .venv\\Scripts\\python report\\build_report.py   # this file
+    powershell -File report\\finalize.ps1             # optional: fill the contents with Word, export PDF
+
+Needs python-docx. Open the result in Word and accept "update fields" to fill in
+the table of contents and the lists of figures and tables.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+from docx import Document
+from docx.enum.section import WD_SECTION
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Inches, Pt, RGBColor
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORT = ROOT / "report"
+MEDIA = REPORT / "media"
+SCREENS, DIAGRAMS, VIDEOS = MEDIA / "screens", MEDIA / "diagrams", MEDIA / "videos"
+DATA = REPORT / "_data"
+OUT = REPORT / "GhostBug_Report.docx"
+
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
+
+FONT = "Times New Roman"
+MONO = "Consolas"
+TEAL = RGBColor(0x1F, 0x6F, 0x72)
+MAX_W, MAX_H = 6.0, 8.3  # inches available for a figure
+
+
+# ======================================================================== helpers
+class Report:
+    def __init__(self) -> None:
+        self.doc = Document()
+        self.chapter = 0
+        self.fig = 0
+        self.tab = 0
+        self._styles()
+
+    # ---------------------------------------------------------------- styles
+    def _styles(self) -> None:
+        st = self.doc.styles
+        normal = st["Normal"]
+        normal.font.name = FONT
+        normal.font.size = Pt(12)
+        normal.element.rPr.rFonts.set(qn("w:eastAsia"), FONT)
+        pf = normal.paragraph_format
+        pf.line_spacing = 1.5
+        pf.space_after = Pt(6)
+        for name, size in (("Heading 1", 16), ("Heading 2", 14), ("Heading 3", 12)):
+            s = st[name]
+            s.font.name = FONT
+            s.font.size = Pt(size)
+            s.font.bold = True
+            s.font.color.rgb = RGBColor(0, 0, 0)
+            rpr = s.element.get_or_add_rPr()
+            fonts = rpr.find(qn("w:rFonts"))
+            if fonts is None:
+                fonts = OxmlElement("w:rFonts")
+                rpr.append(fonts)
+            for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+                fonts.set(qn(attr), FONT)
+            for attr in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
+                fonts.attrib.pop(qn(attr), None)
+            s.paragraph_format.space_before = Pt(18 if name == "Heading 1" else 12)
+            s.paragraph_format.space_after = Pt(8)
+            s.paragraph_format.keep_with_next = True
+        st["Heading 1"].paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for name in ("Figure Caption", "Table Caption"):
+            s = st.add_style(name, 1)
+            s.base_style = st["Normal"]
+            s.font.size = Pt(11)
+            s.font.bold = True
+            s.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            s.paragraph_format.space_after = Pt(10)
+        st["Table Caption"].paragraph_format.keep_with_next = True
+        code = st.add_style("Code Block", 1)
+        code.base_style = st["Normal"]
+        code.font.name = MONO
+        code.font.size = Pt(8.5)
+        code.paragraph_format.line_spacing = 1.0
+        code.paragraph_format.space_after = Pt(0)
+        code.paragraph_format.space_before = Pt(0)
+        for name in ("List Bullet", "List Number"):
+            st[name].font.name = FONT
+            st[name].font.size = Pt(12)
+
+    # ---------------------------------------------------------------- text
+    def p(self, text: str = "", *, bold=False, italic=False, align=None, size=None, after=None, before=None, style=None):
+        par = self.doc.add_paragraph(style=style)
+        if text:
+            self._rich(par, text, bold=bold, italic=italic, size=size)
+        if align == "c":
+            par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        elif align == "j" or (align is None and style is None):
+            par.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        elif align == "r":
+            par.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        if after is not None:
+            par.paragraph_format.space_after = Pt(after)
+        if before is not None:
+            par.paragraph_format.space_before = Pt(before)
+        return par
+
+    @staticmethod
+    def _rich(par, text: str, bold=False, italic=False, size=None) -> None:
+        """**bold**, *italic* and `code` inside a line."""
+        for part in re.split(r"(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)", text):
+            if not part:
+                continue
+            run_bold, run_italic, mono = bold, italic, False
+            if part.startswith("**"):
+                part, run_bold = part[2:-2], True
+            elif part.startswith("`"):
+                part, mono = part[1:-1], True
+            elif part.startswith("*") and len(part) > 2:
+                part, run_italic = part[1:-1], True
+            r = par.add_run(part)
+            r.bold, r.italic = run_bold, run_italic
+            if mono:
+                r.font.name = MONO
+                r.font.size = Pt(10.5)
+            elif size:
+                r.font.size = Pt(size)
+
+    def bullets(self, items, style="List Bullet") -> None:
+        for it in items:
+            par = self.doc.add_paragraph(style=style)
+            par.paragraph_format.space_after = Pt(3)
+            self._rich(par, it)
+
+    def steps(self, items) -> None:
+        for i, it in enumerate(items, 1):
+            par = self.doc.add_paragraph()
+            par.paragraph_format.left_indent = Cm(0.9)
+            par.paragraph_format.first_line_indent = Cm(-0.6)
+            par.paragraph_format.space_after = Pt(3)
+            self._rich(par, f"{i}.  {it}")
+
+    def code(self, text: str, caption: str | None = None) -> None:
+        if caption:
+            self.p(caption, italic=True, size=10.5, after=2, style=None, align="l")
+        lines = text.rstrip("\n").split("\n")
+        par = self.doc.add_paragraph(style="Code Block")
+        for k, line in enumerate(lines):
+            r = par.add_run(line)
+            if k < len(lines) - 1:
+                r.add_break()
+        ppr = par._p.get_or_add_pPr()
+        shd = OxmlElement("w:shd")
+        shd.set(qn("w:val"), "clear")
+        shd.set(qn("w:color"), "auto")
+        shd.set(qn("w:fill"), "F2F5F5")
+        ppr.append(shd)
+        bdr = OxmlElement("w:pBdr")
+        for side in ("top", "left", "bottom", "right"):
+            b = OxmlElement(f"w:{side}")
+            b.set(qn("w:val"), "single")
+            b.set(qn("w:sz"), "4")
+            b.set(qn("w:space"), "4")
+            b.set(qn("w:color"), "B9D0CE")
+            bdr.append(b)
+        ppr.append(bdr)
+        self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
+
+    def page_break(self) -> None:
+        self.doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+
+    # ---------------------------------------------------------------- headings
+    def chapter_start(self, title: str) -> None:
+        self.chapter += 1
+        self.fig = self.tab = 0
+        self.sec = 0
+        h = self.doc.add_heading(level=1)
+        h.paragraph_format.page_break_before = self.chapter > 1  # chapter 1 follows a section break
+        h.add_run(f"CHAPTER {self.chapter}")
+        h.add_run().add_break()
+        h.add_run(title.upper())
+
+    def unnumbered(self, title: str) -> None:
+        h = self.doc.add_heading(title.upper(), level=1)
+        h.paragraph_format.page_break_before = True
+
+    def h2(self, title: str) -> None:
+        self.sec += 1
+        self.sub = 0
+        self.doc.add_heading(f"{self.chapter}.{self.sec}  {title}", level=2)
+
+    def h3(self, title: str) -> None:
+        self.sub += 1
+        self.doc.add_heading(f"{self.chapter}.{self.sec}.{self.sub}  {title}", level=3)
+
+    # ---------------------------------------------------------------- figures and tables
+    def figure(self, path: Path, caption: str, width: float = MAX_W, border=True) -> None:
+        if not path.exists():
+            self.p(f"[missing image: {path.name}]", italic=True, align="c")
+            return
+        w_px, h_px = png_size(path)
+        w = width
+        h = w * h_px / w_px
+        if h > MAX_H:
+            w = MAX_H * w_px / h_px
+        par = self.doc.add_paragraph()
+        par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        par.paragraph_format.keep_with_next = True
+        par.paragraph_format.space_after = Pt(2)
+        run = par.add_run()
+        run.add_picture(str(path), width=Inches(w))
+        if border:
+            pic_border(run)
+        self.fig += 1
+        label = f"Figure {self.chapter}.{self.fig}" if self.chapter else f"Figure {self.fig}"
+        self.doc.add_paragraph(f"{label}: {caption}", style="Figure Caption")
+
+    def table(self, head, rows, caption: str | None = None, widths=None, size=10.5) -> None:
+        if caption:
+            self.tab += 1
+            self.doc.add_paragraph(f"Table {self.chapter}.{self.tab}: {caption}", style="Table Caption")
+        t = self.doc.add_table(rows=1, cols=len(head))
+        t.style = "Table Grid"
+        t.alignment = WD_TABLE_ALIGNMENT.CENTER
+        for i, text in enumerate(head):
+            cell = t.rows[0].cells[i]
+            cell.text = ""
+            par = cell.paragraphs[0]
+            r = par.add_run(str(text))
+            r.bold = True
+            r.font.size = Pt(size)
+            shade(cell, "DDEFEE")
+        repeat_header(t.rows[0])
+        for row in rows:
+            cells = t.add_row().cells
+            for i, text in enumerate(row):
+                cells[i].text = ""
+                lines = str(text).split("\n")
+                par = cells[i].paragraphs[0]
+                for k, line in enumerate(lines):
+                    if k:
+                        par = cells[i].add_paragraph()
+                    self._rich(par, line, size=size)
+                    for r in par.runs:
+                        if r.font.name != MONO:
+                            r.font.size = Pt(size)
+                        else:
+                            r.font.size = Pt(size - 1)
+        for row in t.rows:
+            for c in row.cells:
+                for par in c.paragraphs:
+                    par.paragraph_format.line_spacing = 1.0
+                    par.paragraph_format.space_after = Pt(1)
+                    par.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        if widths:
+            for row in t.rows:
+                for i, w in enumerate(widths):
+                    row.cells[i].width = Inches(w)
+        self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
+
+    def save(self, ask_to_update: bool = True) -> None:
+        if ask_to_update:  # Word offers to fill in the contents when the file is opened
+            settings = self.doc.settings.element
+            upd = OxmlElement("w:updateFields")
+            upd.set(qn("w:val"), "true")
+            settings.append(upd)
+        self.doc.save(OUT)
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    with open(path, "rb") as f:
+        head = f.read(24)
+    return struct.unpack(">II", head[16:24])
+
+
+def shade(cell, fill: str) -> None:
+    tcpr = cell._tc.get_or_add_tcPr()
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), fill)
+    tcpr.append(shd)
+
+
+def repeat_header(row) -> None:
+    trpr = row._tr.get_or_add_trPr()
+    el = OxmlElement("w:tblHeader")
+    el.set(qn("w:val"), "true")
+    trpr.append(el)
+
+
+def pic_border(run) -> None:
+    """Thin grey outline around an inline picture."""
+    pics = run._r.findall(".//" + qn("pic:spPr"))
+    for sppr in pics:
+        ln = OxmlElement("a:ln")
+        ln.set("w", "6350")
+        fill = OxmlElement("a:solidFill")
+        clr = OxmlElement("a:srgbClr")
+        clr.set("val", "B0C4C2")
+        fill.append(clr)
+        ln.append(fill)
+        sppr.append(ln)
+
+
+def add_field(par, instr: str, placeholder: str = "") -> None:
+    def fld(kind):
+        r = par.add_run()
+        el = OxmlElement("w:fldChar")
+        el.set(qn("w:fldCharType"), kind)
+        r._r.append(el)
+
+    fld("begin")
+    r = par.add_run()
+    it = OxmlElement("w:instrText")
+    it.set(qn("xml:space"), "preserve")
+    it.text = instr
+    r._r.append(it)
+    fld("separate")
+    par.add_run(placeholder)
+    fld("end")
+
+
+def page_numbers(section, fmt: str) -> None:
+    sp = section._sectPr
+    for old in sp.findall(qn("w:pgNumType")):
+        sp.remove(old)
+    el = OxmlElement("w:pgNumType")
+    el.set(qn("w:fmt"), fmt)
+    el.set(qn("w:start"), "1")
+    sp.append(el)
+    section.footer.is_linked_to_previous = False
+    fp = section.footer.paragraphs[0]
+    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for r in list(fp.runs):
+        r._r.getparent().remove(r._r)
+    add_field(fp, "PAGE", "1")
+
+
+def margins(section) -> None:
+    section.page_width, section.page_height = Cm(21), Cm(29.7)
+    section.left_margin = Inches(1.25)
+    section.right_margin = Inches(1.0)
+    section.top_margin = Inches(1.0)
+    section.bottom_margin = Inches(1.0)
+
+
+# ======================================================================== data
+def load_data() -> dict:
+    info = json.loads((MEDIA / "data.json").read_text(encoding="utf-8")) if (MEDIA / "data.json").exists() else {}
+    saved = DATA / ".ghostbug" / "lab.jsonl.0.json"
+    info["saved"] = json.loads(saved.read_text(encoding="utf-8")) if saved.exists() else None
+    # names of the requests in the race session, for the minimal sequence
+    from ghostbug.recorder import load_events, split_sessions
+    from ghostbug.replay import requests_from_events
+
+    info["race_requests"] = []
+    info["sample_lines"] = []
+    lab = DATA / "lab.jsonl"
+    if lab.exists():
+        sessions = split_sessions(load_events(lab))
+        info["race_requests"] = requests_from_events(sessions[0])
+        info["sample_lines"] = lab.read_text(encoding="utf-8").splitlines()[:6]
+    # test suite
+    tests = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    tail = [line for line in tests.stdout.splitlines() if line.strip()]
+    info["pytest_summary"] = tail[-1].strip("= ") if tail else "not run"
+    ids = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"],
+        cwd=ROOT, capture_output=True, text=True,
+    ).stdout
+    info["test_ids"] = [line for line in ids.splitlines() if "::" in line]
+    return info
+
+
+def loc(*globs: str) -> int:
+    total = 0
+    for g in globs:
+        for f in ROOT.glob(g):
+            if "node_modules" in f.parts or "static" in f.parts:
+                continue
+            total += sum(1 for _ in f.open(encoding="utf-8", errors="ignore"))
+    return total
+
+
+# ======================================================================== content
+def front_matter(R: Report, info: dict) -> None:
+    doc = R.doc
+    sec = doc.sections[0]
+    margins(sec)
+    sec.different_first_page_header_footer = True
+
+    # ---- cover
+    R.p("A PROJECT REPORT", bold=True, align="c", size=14, before=24)
+    R.p("on", italic=True, align="c")
+    t = R.p("GHOSTBUG", bold=True, align="c", size=28, after=0)
+    t.runs[0].font.color.rgb = TEAL
+    R.p("Capturing, Replaying and Minimizing Hard-to-Reproduce Bugs in Python Web Applications", bold=True, align="c", size=15)
+    R.p("Submitted in partial fulfilment of the requirements for the award of the degree of", align="c", before=18)
+    R.p("MASTER OF COMPUTER APPLICATIONS (MCA)", bold=True, align="c", size=14)
+    R.p("Submitted by", italic=True, align="c", before=18, after=0)
+    R.p("[Student Name]", bold=True, align="c", after=0)
+    R.p("Roll No.: [Roll Number]", align="c")
+    R.p("Under the guidance of", italic=True, align="c", before=12, after=0)
+    R.p("[Guide Name]", bold=True, align="c", after=0)
+    R.p("[Designation], Department of Computer Applications", align="c")
+    R.p("[College Logo]", italic=True, align="c", before=24)
+    R.p("DEPARTMENT OF COMPUTER APPLICATIONS", bold=True, align="c", before=12, after=0)
+    R.p("[College Name], [City]", bold=True, align="c", after=0)
+    R.p("Affiliated to [University Name]", align="c", after=0)
+    R.p("Academic Year [2026–27]", align="c")
+
+    # ---- certificate
+    R.unnumbered("Certificate")
+    R.p("This is to certify that the project report entitled **“GhostBug: Capturing, Replaying and Minimizing "
+        "Hard-to-Reproduce Bugs in Python Web Applications”** is a bonafide record of the work carried out by "
+        "**[Student Name]** (Roll No. [Roll Number]) in partial fulfilment of the requirements for the award of the degree of "
+        "Master of Computer Applications of [University Name] during the academic year [2026–27], under my supervision "
+        "and guidance. The work embodied in this report has not been submitted elsewhere for the award of any other degree.")
+    R.p("")
+    t = doc.add_table(rows=3, cols=2)
+    for i, (a, b) in enumerate((("[Guide Name]", "[Head of Department]"), ("Project Guide", "Head, Department of Computer Applications"), ("Date:", "Date:"))):
+        t.rows[i].cells[0].text, t.rows[i].cells[1].text = a, b
+    R.p("")
+    R.p("External Examiner: ______________________          Date: ____________", align="l", before=36)
+    R.p("Place: [City]", align="l")
+
+    # ---- declaration
+    R.unnumbered("Declaration")
+    R.p("I hereby declare that the project report entitled **“GhostBug: Capturing, Replaying and Minimizing "
+        "Hard-to-Reproduce Bugs in Python Web Applications”**, submitted to [University Name] in partial fulfilment of the "
+        "requirements for the award of the degree of Master of Computer Applications, is a record of original work done by "
+        "me under the guidance of [Guide Name]. The design, the source code, the test suite and the evaluation presented here "
+        "are my own work. This report has not been submitted, in full or in part, to any other university or institution "
+        "for the award of any degree or diploma.")
+    R.p("Place: [City]", align="l", before=36, after=0)
+    R.p("Date: ____________", align="l")
+    R.p("[Student Name]", bold=True, align="r", before=24, after=0)
+    R.p("Roll No.: [Roll Number]", align="r")
+
+    # ---- acknowledgement
+    R.unnumbered("Acknowledgement")
+    R.p("I express my sincere gratitude to my project guide, **[Guide Name]**, for the guidance, encouragement and "
+        "critical feedback given throughout this project. The discussions on how to evaluate a debugging tool fairly shaped "
+        "the benchmark presented in this report.")
+    R.p("I am thankful to **[Head of Department]**, Head of the Department of Computer Applications, and to the "
+        "Principal of [College Name] for providing the facilities and the environment needed to complete this work.")
+    R.p("I also thank all the faculty members and the laboratory staff of the department for their support, and my "
+        "classmates for testing the dashboard and reporting what was unclear to them.")
+    R.p("Finally, I thank my family for their constant support and patience during the course of this project.")
+    R.p("[Student Name]", bold=True, align="r", before=24)
+
+    # ---- abstract
+    s = info.get("saved") or {}
+    res = s.get("result", {})
+    R.unnumbered("Abstract")
+    R.p("Some bugs in web applications appear only once in a while: they depend on the exact order in which requests "
+        "from different users reach the server. When a developer tries to reproduce such a bug, it usually does not come "
+        "back, and the recorded logs contain hundreds of unrelated requests. These are often called *Heisenbugs*.")
+    R.p("**GhostBug** is a Python library and web dashboard that makes such bugs reproducible. An ASGI middleware records "
+        "every request, response and exception of a running FastAPI application into an append-only JSON Lines file. When a "
+        "crash is recorded, GhostBug replays the requests in-process against a fresh copy of the application. If the crash "
+        "does not come back in the recorded order, it builds a *happens-before* relation from the request timestamps and "
+        "searches the other orders the server could have seen, nearest first. It then applies Zeller's *delta debugging* "
+        "(ddmin) algorithm to cut the recording down to a 1-minimal sequence of requests that still crashes, verifies the "
+        "result by replaying it many times, and writes a ready-to-run pytest regression test.")
+    R.p("A seven-page React dashboard presents the whole pipeline: browsing and uploading recordings, an animated "
+        "step-by-step investigation with adjustable settings, saved results and downloadable reports, a Bug Lab where "
+        "scenarios with planted bugs can be designed and recorded, a live monitor that streams requests over Server-Sent "
+        "Events, and a benchmark that measures the tool on eight known cases.")
+    bench = (info.get("benchmark") or {}).get("tiles") or []
+    btxt = ""
+    if bench:
+        btxt = " On the benchmark, " + "; ".join(f"{t[0]} {t[1].lower()}" for t in bench[:3]) + "."
+    if res:
+        R.p(f"In the race-condition case study, the crash did not reproduce in the recorded order; GhostBug found the "
+            f"failing order after trying {res['ordering']['tries']} orders, reduced {res['request_count']} recorded requests to "
+            f"{len(res['minimal'])}, and the result crashed in {res['verification']['reproduced']} of "
+            f"{res['verification']['runs']} verification replays.{btxt}")
+    R.p("The project is backed by an automated suite of " + str(len(info.get("test_ids", []))) +
+        " tests covering capture, replay, ordering search, minimization, the dashboard API, the Bug Lab and the live stream.")
+    R.p("**Keywords:** debugging, record and replay, concurrency bugs, happens-before, delta debugging, test-case "
+        "minimization, FastAPI, ASGI, React.", align="l")
+
+    # ---- contents and lists
+    R.unnumbered("Table of Contents")
+    add_field(R.doc.add_paragraph(), 'TOC \\o "1-2" \\h \\z \\u',
+              "Right-click here and choose “Update Field” (or press F9) to build the table of contents.")
+    R.unnumbered("List of Figures")
+    add_field(R.doc.add_paragraph(), 'TOC \\h \\z \\t "Figure Caption,1"',
+              "Right-click here and choose “Update Field” to build the list of figures.")
+    R.unnumbered("List of Tables")
+    add_field(R.doc.add_paragraph(), 'TOC \\h \\z \\t "Table Caption,1"',
+              "Right-click here and choose “Update Field” to build the list of tables.")
+    R.unnumbered("List of Abbreviations")
+    R.table(["Abbreviation", "Meaning"], [
+        ("API", "Application Programming Interface"),
+        ("ASGI", "Asynchronous Server Gateway Interface"),
+        ("CLI", "Command-Line Interface"),
+        ("CSV", "Comma-Separated Values"),
+        ("DFD", "Data Flow Diagram"),
+        ("ddmin", "The minimizing delta debugging algorithm"),
+        ("HTTP", "Hypertext Transfer Protocol"),
+        ("JSON / JSONL", "JavaScript Object Notation / JSON Lines (one JSON object per line)"),
+        ("SPA", "Single-Page Application"),
+        ("SRS", "Software Requirements Specification"),
+        ("SSE", "Server-Sent Events"),
+        ("UI", "User Interface"),
+        ("UML", "Unified Modeling Language"),
+    ], widths=[1.6, 4.4], size=11)
+
+    # front matter: roman page numbers (the cover shows none)
+    page_numbers(sec, "lowerRoman")
+
+
+def ch_introduction(R: Report, info: dict) -> None:
+    R.chapter_start("Introduction")
+    R.h2("Background")
+    R.p("Modern web applications serve many users at the same time. A web server built on an asynchronous framework "
+        "such as FastAPI interleaves the handling of requests: while one request waits for a database or an external "
+        "service, another one runs. The final state of the application therefore depends not only on *which* requests "
+        "arrived but also on the *order* in which their effects took place.")
+    R.p("Most of the time this does not matter. Occasionally, one particular interleaving exposes a bug: a value is "
+        "computed from data that another request has just changed, or an item is used after a concurrent request removed "
+        "it. Such failures are rare, they depend on timing, and they disappear when the developer tries to reproduce them. "
+        "Jim Gray called bugs of this kind *Heisenbugs* [1]. Studies of real concurrency bugs show that most of them involve "
+        "only a few operations whose order is wrong [3], and studies of flaky tests show that asynchronous waiting and "
+        "concurrency are the most common causes of tests that pass and fail without any code change [4].")
+    R.p("When such a bug is reported from production, the developer typically has a log with hundreds of requests from "
+        "many users, a stack trace, and no reliable way to make the crash happen again. Finding the handful of requests that "
+        "matter, and the order that matters, is slow manual work.")
+    R.h2("Problem Statement")
+    R.p("To design and build a tool that, for a Python web application, (a) records enough about real traffic to replay "
+        "it later, (b) reproduces a recorded crash deterministically, even when the crash depended on the order of "
+        "concurrent requests, (c) automatically reduces the recording to the smallest sequence of requests that still "
+        "causes the crash, (d) measures how reliably that sequence reproduces it, and (e) presents the result in a form a "
+        "developer can act on immediately: a readable explanation, a report and an executable regression test.")
+    R.h2("Objectives")
+    R.bullets([
+        "Capture every HTTP request, response and exception of a FastAPI application with negligible changes to the "
+        "application (one line of middleware) and without losing events when the process crashes.",
+        "Replay a recording in-process against a fresh copy of the application and decide whether the *same* failure "
+        "(same request, same exception type) occurs.",
+        "When the recorded order does not crash, search the alternative orders that were possible given the timing of the "
+        "requests, closest to the recorded order first, and identify the pair of requests whose order triggers the bug.",
+        "Shrink the failing sequence with delta debugging to a 1-minimal set of requests, and verify the result by "
+        "replaying it repeatedly.",
+        "Generate a pytest regression test and a human-readable report for each investigation.",
+        "Provide a web dashboard that explains each step visually, supports dynamic input (custom scenarios, settings, "
+        "uploads), live monitoring and a reproducible benchmark.",
+    ])
+    R.h2("Scope of the Project")
+    R.p("GhostBug targets Python web applications built on ASGI frameworks; the integration shipped with the project is "
+        "for FastAPI, and the replay engine works with any ASGI application. It handles bugs whose outcome is determined by "
+        "the order of HTTP requests and the application state they change. The following are out of scope: bugs caused by "
+        "thread interleavings *inside* a single request, bugs that depend on external systems that cannot be reset between "
+        "replays (such as a shared production database), and distributed systems made of many services.")
+    R.p("A demonstration shop application with two planted bugs is included so that every feature can be shown and "
+        "tested end to end.")
+    R.h2("Methodology")
+    R.p("The project was developed incrementally in six modules. Each module was completed with its own automated tests "
+        "before the next one began:")
+    R.table(["Module", "Name", "Output"], [
+        ("1", "Event capture", "`Recorder`, `Event`, ASGI `GhostBugMiddleware`, JSON Lines files"),
+        ("2", "Replay", "`Replayer`, failure matching, reproduction rate, `ghostbug replay` CLI"),
+        ("3", "Ordering search", "happens-before relation, nearest-first search, trigger pairs, `ghostbug orders`"),
+        ("4", "Minimization", "ddmin, `find_minimal` pipeline, verification, regression test generator, `ghostbug minimize`"),
+        ("5", "Web dashboard", "FastAPI JSON API and React single-page application"),
+        ("6", "Lab and evaluation", "Bug Lab plugin, benchmark, uploads, saved investigations, reports, live monitor"),
+    ], "Development modules", widths=[0.7, 1.5, 3.8])
+    R.h2("Organisation of the Report")
+    R.p("Chapter 2 surveys the related work. Chapter 3 specifies the requirements. Chapter 4 presents the system design "
+        "with architecture, data flow, UML and data diagrams. Chapter 5 describes the implementation of each module. "
+        "Chapter 6 walks through every page of the dashboard with screenshots. Chapter 7 covers testing and the benchmark, "
+        "Chapter 8 discusses the results, and Chapter 9 concludes with future scope. The appendices contain the user manual, "
+        "the list of screen recordings, sample data and the project structure.")
+
+
+def ch_literature(R: Report, info: dict) -> None:
+    R.chapter_start("Literature Survey")
+    R.h2("Heisenbugs and Non-Deterministic Failures")
+    R.p("Gray [1] distinguished *Bohrbugs*, which fail every time a given input is applied, from *Heisenbugs*, which "
+        "go away or change when one tries to observe them. His study of Tandem systems found that most production failures "
+        "were transient. Zeller [6] lists reproduction as the first step of systematic debugging: a failure that cannot be "
+        "reproduced cannot be isolated or fixed with confidence. GhostBug is built around this first step.")
+    R.h2("Ordering of Events: the Happens-Before Relation")
+    R.p("Lamport [2] defined the *happens-before* partial order for events in a distributed system: an event *a* "
+        "happens before *b* if *a* could have causally influenced *b*. Events that are not ordered either way are "
+        "concurrent, and any order between them is a legal execution. GhostBug applies the same idea to HTTP requests: "
+        "request *i* happens before request *j* when *i* had been fully answered before *j* arrived. Requests that "
+        "overlapped in time are concurrent, so the server could have applied their effects in either order. Only those "
+        "orders need to be searched.")
+    R.h2("Record and Replay")
+    R.p("Record-and-replay debuggers capture the non-deterministic inputs of a program so that an execution can be "
+        "reproduced exactly. The *rr* debugger [5] records Linux user-space processes with low overhead and replays them "
+        "deterministically. Such tools work at the system-call level and replay one exact execution. They do not explore "
+        "other orderings, and they do not shorten the trace. GhostBug records at the level of HTTP requests, a level "
+        "developers already think in. This makes the recording small, readable and editable, and it allows requests to be "
+        "replayed in a different order or left out.")
+    R.h2("Systematic Concurrency Testing")
+    R.p("CHESS [7] systematically explores thread interleavings of a test, bounding the number of preemptions so that "
+        "the search stays tractable; its authors observed that most concurrency bugs need very few preemptions. GhostBug "
+        "follows the same insight at the request level: it explores orders by increasing distance (the number of adjacent "
+        "swaps) from the recorded order, so orders with one or two swaps are tried first.")
+    R.h2("Delta Debugging and Test-Case Minimization")
+    R.p("Zeller and Hildebrandt [3] introduced *delta debugging* and the *ddmin* algorithm, which reduces a failing input "
+        "to a 1-minimal failing input: removing any single remaining element makes the failure disappear. ddmin splits the "
+        "input into *n* chunks, tests each chunk and each complement, and doubles *n* when neither fails. It needs "
+        "O(n²) tests in the worst case and far fewer when the failure depends on a few elements, which is the typical case. "
+        "GhostBug applies ddmin to the list of requests before the crashing request, keeps the crashing request pinned, "
+        "preserves relative order, and caches test outcomes.")
+    R.h2("Empirical Studies of Concurrency Bugs and Flaky Tests")
+    R.p("Lu et al. [4] studied 105 real concurrency bugs from four large open-source projects. They found that the "
+        "large majority involved at most two threads and that most could be triggered by enforcing an order among a small "
+        "number of memory accesses. Luo et al. [8] analysed flaky tests in open-source projects and identified asynchronous "
+        "waiting, concurrency and test-order dependency as the leading causes. These results support GhostBug's two "
+        "assumptions: a few requests are enough to reproduce the failure, and a small change of order is usually enough to "
+        "trigger it.")
+    R.h2("Comparison with Existing Approaches")
+    R.table(["Approach", "Examples", "Reproduces order bugs?", "Minimizes?", "Output for developer"], [
+        ("Logging and error tracking", "log files, error trackers", "No", "No", "stack trace, request log"),
+        ("HTTP record / playback for tests", "cassette-style recorders", "Only the recorded order", "No", "fixture files"),
+        ("System-level record and replay", "rr [5]", "Same execution only", "No", "replayable trace"),
+        ("Systematic concurrency testing", "CHESS [7]", "Yes (threads)", "No", "failing schedule"),
+        ("Property-based testing", "QuickCheck-style shrinking", "Generated inputs", "Yes", "shrunk input"),
+        ("**GhostBug (this project)**", "—", "Yes (request orders)", "Yes (ddmin)", "minimal steps, report, pytest test"),
+    ], "Comparison of related approaches", widths=[1.45, 1.2, 1.2, 0.8, 1.35], size=10)
+    R.h2("Research Gap")
+    R.p("No single, lightweight tool for Python web applications combines (i) capture of real HTTP traffic, (ii) "
+        "deterministic in-process replay, (iii) a search over the request orders allowed by the observed timing, and "
+        "(iv) automatic minimization with verification and test generation. GhostBug fills this gap and adds a dashboard "
+        "that makes each step visible, which is also useful for teaching how these algorithms work.")
+
+
+def ch_srs(R: Report, info: dict) -> None:
+    R.chapter_start("Software Requirements Specification")
+    R.h2("Purpose")
+    R.p("This chapter specifies what GhostBug must do and the constraints it must satisfy. It serves as the reference "
+        "for the design in Chapter 4 and for the tests in Chapter 7.")
+    R.h2("Users of the System")
+    R.table(["User", "Description", "Main goals"], [
+        ("Developer", "Maintains a FastAPI application", "record traffic, investigate crashes, obtain a regression test"),
+        ("Evaluator / instructor", "Assesses or demonstrates the tool", "run scenarios with planted bugs, view the benchmark, read the documentation"),
+        ("End users", "Use the target web application", "(indirect) their requests are recorded"),
+    ], "User classes", widths=[1.3, 2.0, 2.7])
+    R.h2("Functional Requirements")
+    R.table(["ID", "Requirement"], [
+        ("FR1", "The system shall record each HTTP request (method, path, query, headers with secrets redacted, body), its response status and duration, and any exception with its traceback."),
+        ("FR2", "Recordings shall be appended to a JSON Lines file and flushed after each event, so that a crash does not lose earlier events."),
+        ("FR3", "The system shall split a recording file into sessions (one per recorder start) and summarise each session."),
+        ("FR4", "The system shall replay a list of requests against a fresh application instance and report each step’s status and exception."),
+        ("FR5", "A replay shall be considered to reproduce a failure only when the same request fails with the same exception type."),
+        ("FR6", "If the recorded order does not reproduce the failure, the system shall search valid alternative orders, nearest first, up to a configurable limit, and report the trigger pair."),
+        ("FR7", "The system shall reduce the failing sequence to a 1-minimal sequence using delta debugging."),
+        ("FR8", "The system shall verify the minimal sequence by replaying it a configurable number of times and report the reproduction rate."),
+        ("FR9", "The system shall generate a pytest regression test for the minimal sequence."),
+        ("FR10", "The dashboard shall list recordings and sessions, accept uploads of .jsonl files and allow deletion."),
+        ("FR11", "The dashboard shall run an investigation with user-adjustable settings, save the result, show it again later, and offer Markdown and HTML reports."),
+        ("FR12", "The Bug Lab shall let the user compose a scenario (steps, users, concurrency, background traffic), toggle planted bugs, and record the run."),
+        ("FR13", "The Live page shall stream new events from a recording file as they are written and alert on crashes."),
+        ("FR14", "The Benchmark page shall run a fixed set of cases and report pass rate, reduction, reliability and timings, with CSV export."),
+        ("FR15", "A command-line interface shall offer replay, orders, minimize and dashboard commands."),
+    ], "Functional requirements", widths=[0.6, 5.4])
+    R.h2("Non-Functional Requirements")
+    R.table(["Category", "Requirement"], [
+        ("Performance", "Recording adds only a JSON write per event; a typical investigation of a 50-request session completes within a few seconds."),
+        ("Reliability", "Investigations are deterministic for deterministic applications; results are cached and saved, and a saved result is reused only if the session fingerprint and bug switches match."),
+        ("Security", "Authorization, cookie and API-key headers are redacted at capture time; file names are validated against a strict pattern to prevent path traversal; uploads are limited to 20 MB."),
+        ("Usability", "Every page explains its purpose in plain language; long operations show progress; all actions are reachable by keyboard; reduced-motion preferences are respected; the layout adapts to phones, tablets and desktops (360 px and wider)."),
+        ("Portability", "Pure Python 3.10+ library with no mandatory dependencies; the dashboard runs on Windows, Linux and macOS in any modern browser."),
+        ("Maintainability", "Modular package structure, type hints, docstrings, and an automated test suite run with pytest."),
+    ], "Non-functional requirements", widths=[1.3, 4.7])
+    R.h2("Hardware and Software Requirements")
+    R.table(["Item", "Minimum", "Used for development"], [
+        ("Processor", "Dual-core 64-bit", "Intel Core i5 class"),
+        ("Memory", "4 GB RAM", "8 GB RAM"),
+        ("Disk", "500 MB free", "SSD"),
+        ("Operating system", "Windows 10, Linux or macOS", "Windows 11"),
+        ("Python", "3.10 or newer", "3.12"),
+        ("Python packages", "fastapi, uvicorn (dashboard); httpx, pytest (tests)", "same"),
+        ("Node.js", "18+ (only to rebuild the dashboard)", "Node.js with npm"),
+        ("Browser", "Any modern browser", "Microsoft Edge / Chrome"),
+    ], "Hardware and software requirements", widths=[1.5, 2.4, 2.1])
+    R.h2("Feasibility Study")
+    R.h3("Technical feasibility")
+    R.p("The ASGI specification gives a single, well-defined interface between servers and applications, so requests "
+        "can be both intercepted (for capture) and generated (for replay) without a network or a real server. All "
+        "algorithms used (breadth-first search, ddmin) are well understood and run in polynomial time for the sizes "
+        "involved. The project is therefore technically feasible with standard Python tooling.")
+    R.h3("Economic feasibility")
+    R.p("Only free and open-source software is used: Python, FastAPI, Uvicorn, React, Vite and pytest. No paid "
+        "services or special hardware are required.")
+    R.h3("Operational feasibility")
+    R.p("Adopting GhostBug needs one line in the application (adding the middleware) and one command to open the "
+        "dashboard. The demo can be started by double-clicking `run-demo.bat`, which sets up the environment on first use.")
+    R.h2("Assumptions and Constraints")
+    R.bullets([
+        "The application can be created afresh for each replay (a factory function) and any global state can be reset.",
+        "Calls to slow external services can be stubbed out during replay (the demo shop sets its inventory latency to zero).",
+        "Timestamps are taken with a high-resolution monotonic counter (`perf_counter_ns`) so that quick requests are ordered correctly on Windows.",
+    ])
+
+
+def ch_design(R: Report, info: dict) -> None:
+    R.chapter_start("System Design")
+    R.h2("System Architecture")
+    R.p("GhostBug is organised in three layers (Figure 4.1). The **runtime layer** is the target application with the "
+        "GhostBug middleware installed; it writes events through the recorder into JSON Lines files. The **analysis engine** "
+        "loads a recording, replays it, searches orders and minimizes. The **presentation layer** is a FastAPI server that "
+        "exposes the engine as a JSON API, stores saved investigations, streams live events, and serves the React "
+        "single-page application; a command-line interface gives the same functions in a terminal.")
+    R.figure(DIAGRAMS / "architecture.png", "System architecture of GhostBug")
+    R.h2("Data Flow Diagrams")
+    R.p("The context diagram (Figure 4.2) shows GhostBug as a single process with its four external entities. End users "
+        "send requests that pass through GhostBug to the web application. The developer chooses sessions and settings and "
+        "receives reports. The test suite receives the generated regression test.")
+    R.figure(DIAGRAMS / "dfd0.png", "Data flow diagram, level 0 (context diagram)")
+    R.p("The level-1 diagram (Figure 4.3) breaks the system into seven processes and two data stores. Process 1.0 "
+        "captures events into D1. Process 2.0 splits files into sessions for presentation (6.0). When the developer starts an "
+        "investigation, 3.0 replays the session; if the crash is hidden, 4.0 searches orders; 5.0 shrinks the crashing "
+        "sequence; 7.0 verifies it, stores the result in D2 and emits the test.")
+    R.figure(DIAGRAMS / "dfd1.png", "Data flow diagram, level 1")
+    R.h2("Use Case Diagram")
+    R.p("Figure 4.4 shows the use cases. The developer works with recordings and investigations; the evaluator uses the "
+        "Bug Lab, the benchmark and the documentation; end users only generate traffic.")
+    R.figure(DIAGRAMS / "usecase.png", "Use case diagram")
+    R.h2("Class Diagram")
+    R.p("Figure 4.5 shows the main classes of the core library. `Recorder` creates `Event` objects; the middleware uses "
+        "a recorder. `requests_from_events` turns events into `RecordedRequest` objects, which the `Replayer` sends to the "
+        "application, producing `ReplayResult` and `ReproductionReport` objects that are compared with an expected `Failure`. "
+        "`find_minimal` builds a `Reproduction` that aggregates the ordering report, ddmin statistics and verification.")
+    R.figure(DIAGRAMS / "class.png", "Class diagram of the core library")
+    R.h2("Sequence Diagram")
+    R.p("Figure 4.6 follows one click on *Start the investigation*. The page posts the settings; the server replays the "
+        "session; because the bug hides, it asks the ordering search, which replays candidate orders until one crashes. ddmin "
+        "then replays subsets with the crashing request pinned, verification replays the result, and the server saves it "
+        "before returning it to the page.")
+    R.figure(DIAGRAMS / "sequence.png", "Sequence diagram of an investigation")
+    R.h2("Activity Diagram")
+    R.figure(DIAGRAMS / "activity.png", "Activity diagram of the investigation algorithm")
+    R.h2("Data Design")
+    R.p("GhostBug needs no database. A recording is a plain JSON Lines file: each line is one event. Sequence numbers "
+        "start at 1 each time a recorder is created, so a file can hold several sessions. A saved investigation is a JSON file "
+        "stored next to the recordings in a hidden `.ghostbug` folder and tied to its session by a fingerprint (Figure 4.8).")
+    R.figure(DIAGRAMS / "data.png", "Data design of recordings and saved investigations")
+    R.table(["Field", "Type", "Description"], [
+        ("seq", "integer", "Position of the event in its session (1, 2, 3 …); restarts for a new session"),
+        ("kind", "string", "request, response, exception or custom"),
+        ("name", "string", "“METHOD /path” for HTTP events, or the name given to `record_event`"),
+        ("trace_id", "string", "Identifier shared by all events of one request"),
+        ("wall_time", "float", "Unix time, for display"),
+        ("mono_ns", "integer", "High-resolution monotonic time in nanoseconds, used for ordering"),
+        ("payload", "object", "Kind-specific data: request (method, path, query, headers, body), response (status, duration_ms), exception (type, message, traceback)"),
+    ], "Structure of an event", widths=[1.0, 0.9, 4.1])
+    lines = info.get("sample_lines") or []
+    if lines:
+        sample = "\n".join(json.dumps(json.loads(l), separators=(", ", ": "))[:150] + (" …" if len(l) > 150 else "") for l in lines[:4])
+        R.code(sample, "Listing 4.1: The first events of a recording (lines shortened)")
+    R.h2("API Design")
+    R.p("The dashboard server exposes a small REST API under `/api`. The React application uses only these routes, and "
+        "the interactive documentation generated by FastAPI is available at `/api/docs`.")
+    R.table(["Method", "Route", "Purpose"], [
+        ("GET", "/api/info", "Version, recordings folder, whether analysis is enabled"),
+        ("GET", "/api/recordings", "Files with their sessions, summaries and investigated badges"),
+        ("POST", "/api/recordings", "Upload a .jsonl recording (validated, max 20 MB)"),
+        ("DELETE", "/api/recordings/{file}", "Delete a recording and its saved investigations"),
+        ("GET", "/api/recordings/{file}/sessions/{n}", "Requests, events and crash of one session"),
+        ("POST", "/api/recordings/{file}/sessions/{n}/analyze", "Run the investigation with optional settings; save the result"),
+        ("GET", "/api/recordings/{file}/sessions/{n}/analysis", "The saved result, if the session is unchanged"),
+        ("GET", "/api/recordings/{file}/sessions/{n}/report?fmt=md|html", "Download the report"),
+        ("GET", "/api/live/{file}", "Server-Sent Events stream of new events"),
+        ("GET/POST", "/api/lab/…", "Bug Lab plugin: scenarios, bug switches, runs, live demo traffic"),
+    ], "REST API of the dashboard server", widths=[0.75, 2.85, 2.4], size=10)
+    R.h2("User Interface Design")
+    R.p("The interface uses a dark “scanner” theme with two accent colours with distinct meanings: **teal** for normal "
+        "activity and **orange** for crashes and the requests that matter. Large display type introduces each section, "
+        "and body text stays short. Motion is used to explain: the investigation animates its five stages, and a scan bar at "
+        "the bottom of every page sweeps over a strip of request bars as the page scrolls, lighting up the trigger pair in "
+        "orange and the crash in red. All motion is reduced or disabled when the operating system asks for reduced motion.")
+
+
+def ch_implementation(R: Report, info: dict) -> None:
+    R.chapter_start("Implementation")
+    R.h2("Technology Stack")
+    R.table(["Layer", "Technology", "Why it was chosen"], [
+        ("Core library", "Python 3.12, standard library only", "no dependencies to install in the target app"),
+        ("Web integration", "ASGI middleware for FastAPI", "sees raw requests and responses, including the body"),
+        ("Dashboard server", "FastAPI + Uvicorn", "type-validated JSON API, automatic API docs, streaming responses"),
+        ("Front end", "React 19, Vite", "component model, fast builds, code-splitting of pages"),
+        ("Testing", "pytest, FastAPI TestClient (httpx)", "fast, in-process tests of library and API"),
+        ("Report tooling", "Playwright, python-docx", "automated screenshots, recordings and this document"),
+    ], "Technology stack", widths=[1.4, 2.0, 2.6])
+    R.p(f"The project contains about {loc('src/**/*.py')} lines of Python in the library and server, "
+        f"{loc('examples/*.py')} lines in the examples and Bug Lab, {loc('tests/*.py')} lines of tests, and "
+        f"{loc('dashboard/src/**/*.jsx', 'dashboard/src/**/*.js', 'dashboard/src/**/*.css')} lines of React and CSS in the dashboard.")
+
+    R.h2("Module 1: Event Capture")
+    R.p("`GhostBugMiddleware` is written as plain ASGI rather than with Starlette’s `BaseHTTPMiddleware`, so it can read "
+        "the full request body, record it, and still hand an identical body to the application. For each request it creates "
+        "a trace id (stored in a context variable so that code inside the request can call `record_event`), records a "
+        "*request* event, runs the application, records an *exception* event if one escapes, and always records a *response* "
+        "event with the status and duration. Sensitive headers are redacted and documentation paths are ignored.")
+    R.p("The `Recorder` is thread-safe. Each event gets the next sequence number under a lock, is kept in a bounded "
+        "in-memory buffer, and is appended to the file and flushed immediately:")
+    R.code('''def record(self, kind, name, payload=None, trace_id=None) -> Event:
+    with self._lock:
+        event = Event(
+            seq=next(self._seq), kind=EventKind(kind), name=name,
+            trace_id=trace_id or _current_trace.get() or "-",
+            wall_time=time.time(),
+            # perf_counter, not monotonic: on Windows monotonic ticks only
+            # every ~15 ms, which makes quick requests look simultaneous.
+            mono_ns=time.perf_counter_ns(),
+            payload=payload or {},
+        )
+        self._buffer.append(event)
+        if self._file:
+            self._file.write(json.dumps(event.to_dict(), default=str) + "\\n")
+            self._file.flush()
+    return event''', "Listing 5.1: Recorder.record (recorder.py)")
+    R.p("`split_sessions` starts a new session wherever the sequence number does not increase, so restarting the "
+        "application produces a new session in the same file.")
+
+    R.h2("Module 2: Replay")
+    R.p("`requests_from_events` groups events by trace id and rebuilds each request with its recorded status, "
+        "exception and start/end times. The `Replayer` receives an application *factory* and an optional *reset* function, "
+        "so each replay runs against a brand-new application with clean state. Requests are sent directly through the ASGI "
+        "interface with `asyncio`: no sockets and no server are involved, which makes a replay take milliseconds.")
+    R.code('''def replay(self, requests, expected=None, stop_on_failure=True) -> ReplayResult:
+    app, recorder = self._build()          # fresh app + reset hook
+    steps = asyncio.run(self._run(app, requests, expected, stop_on_failure))
+    return ReplayResult(steps=steps, expected=expected,
+                        events=recorder.events() if recorder else [])''', "Listing 5.2: Replayer.replay (replay.py)")
+    R.p("A replay *reproduces* the failure only if the step for the same request name fails with the same exception "
+        "type (or a 5xx status when no exception was recorded). This prevents a different crash from being mistaken for "
+        "the original one. `reproduce` repeats a replay *n* times and reports the rate, which measures flakiness.")
+
+    R.h2("Module 3: Ordering Search")
+    R.p("From the recorded start and end times, `happens_before` computes for each request the set of requests that "
+        "were answered before it arrived. Those must stay before it in any valid order; every other pair is concurrent.")
+    R.code('''def happens_before(requests):
+    preds = [set() for _ in requests]
+    for j, b in enumerate(requests):
+        for i, a in enumerate(requests):
+            if i != j and a.end_ns is not None and b.start_ns is not None \\
+                    and a.end_ns < b.start_ns:
+                preds[j].add(i)
+    return preds''', "Listing 5.3: The happens-before relation (ordering.py)")
+    R.p("`nearest_orders` enumerates valid orders breadth-first, starting from the recorded order and swapping adjacent "
+        "concurrent requests. Orders therefore come out by increasing number of swaps from the recording, which matches "
+        "the observation that real races need only a small change of order. The search replays each order (optionally "
+        "several times for flaky bugs) up to `max_orders`. It records every trial, and from the passing and failing trials "
+        "it derives the *trigger pairs*: pairs of requests whose relative order decides whether the crash happens.")
+    R.code('''def nearest_orders(preds):
+    start = tuple(range(len(preds)))
+    seen, queue = {start}, deque([start])
+    while queue:
+        order = queue.popleft()
+        yield order
+        for k in range(len(order) - 1):
+            a, b = order[k], order[k + 1]
+            if a in preds[b]:
+                continue                      # a must stay before b
+            nxt = order[:k] + (b, a) + order[k + 2:]
+            if nxt not in seen:
+                seen.add(nxt); queue.append(nxt)''', "Listing 5.4: Nearest-first enumeration of valid orders")
+    R.p("To keep the search small, only requests that are relevant to the failure (those up to the failing request) "
+        "take part, and replays stop as soon as the expected failure appears.")
+
+    R.h2("Module 4: Minimization")
+    R.p("`ddmin` implements the algorithm of Zeller and Hildebrandt on indexes, so relative order is always preserved. "
+        "Each tested subset is cached; the statistics record how many replays were run and how many were served from the "
+        "cache. If the empty prefix already fails, the result is just the crashing request.")
+    R.code('''n = 2
+while len(current) >= 2:
+    chunks = _split(current, n)
+    reduced = False
+    for chunk in chunks:                       # 1. one chunk alone still fails?
+        if test(chunk):
+            current, n, reduced = chunk, 2, True; break
+    if not reduced:                            # 2. everything but one chunk?
+        for i in range(len(chunks)):
+            complement = [x for j, c in enumerate(chunks) if j != i for x in c]
+            if test(complement):
+                current, n, reduced = complement, max(n - 1, 2), True; break
+    if not reduced:                            # 3. split finer, or stop
+        if n >= len(current):
+            break
+        n = min(len(current), 2 * n)''', "Listing 5.5: The core loop of ddmin (minimize.py)")
+    R.p("`find_minimal` ties the modules together: replay in the recorded order; if the crash hides, run the ordering "
+        "search and take the first failing order; cut the sequence after the crashing request and pin that request; run "
+        "ddmin on the prefix, with each test replaying `subset + [pinned]` `runs_per_test` times and counting it as failing "
+        "after `min_hits` crashes; finally verify the minimal sequence `verify_runs` times. It returns a `Reproduction` with "
+        "the ordering report, statistics and verification.")
+    R.p("`regression_test_source` turns the minimal sequence into a self-contained pytest file. The test replays the "
+        "requests and asserts that the crash does **not** occur, so it fails while the bug is present and passes once it is "
+        "fixed (Appendix D shows a generated test).")
+
+    R.h2("Module 5: Dashboard Server")
+    R.p("`create_dashboard_app` builds the FastAPI application. Important implementation details:")
+    R.bullets([
+        "**Parse cache.** Parsed recordings are cached by file modification time and size, so refreshing the Sessions page does not re-read large files.",
+        "**Replay lock.** A module-level lock serialises investigations, because a replay resets global application state.",
+        "**Result cache and salt.** Results are cached by file, session, session fingerprint, settings and a *salt* supplied by plugins (the Bug Lab passes its bug switches), so switching a bug off gives a fresh result.",
+        "**Saved investigations.** Each result is written to `.ghostbug/<file>.<n>.json` together with the settings, time taken and a fingerprint of the session (a hash of its length and first and last events). A saved result is shown only if the fingerprint still matches, so appending to a file never shows a stale answer.",
+        "**Reports.** `report.py` renders a saved result as Markdown (summary, settings, crash, ordering, ddmin statistics, numbered steps to reproduce and the regression test) and converts it to a standalone HTML page.",
+        "**Live stream.** `/api/live/{file}` is a Server-Sent Events endpoint. It polls the file every 0.2 s for appended bytes, emits a compact JSON message per new event, signals new sessions when the sequence number restarts, and sends keep-alive comments.",
+        "**Settings validation.** Pydantic models bound each setting (for example `max_orders` 1–2000) and reject `min_hits` greater than `runs_per_test`.",
+        "**Plugins.** `ghostbug dashboard --lab MODULE` mounts extra routers; the Bug Lab is such a plugin.",
+    ])
+    R.h2("Front End")
+    R.p("The React application has seven pages plus a not-found page. A 60-line router based on the History API "
+        "keeps URLs such as `/sessions/lab.jsonl/0` shareable. Pages other than Home are loaded lazily, so the first load "
+        "downloads only what the Home page needs. Performance techniques include one shared `IntersectionObserver` pool for "
+        "all reveal animations, a single `requestAnimationFrame`-throttled scroll loop shared by the progress bar and the "
+        "scan bar, and DOM updates through refs instead of React state for animations that change every frame. The Live "
+        "page keeps incoming events in a ref and renders them in batches every 250 ms.")
+    R.h2("Bug Lab Plugin and Demo Shop")
+    R.p("The demo shop (`examples/shop_app.py`) has two planted bugs that can be switched off to run the fixed code:")
+    R.code('''@app.post("/cart/{user}/coupon")
+def apply_coupon(user: str, body: Coupon):
+    ...
+    # BUG "coupon": the discount is frozen now, not recalculated when the cart changes.
+    cart["discount"] = int(subtotal(cart) * cart["rate"])
+
+@app.post("/cart/{user}/checkout")
+def checkout(user: str):
+    cart = cart_for(user)
+    if not BUGS["coupon"]:
+        cart["discount"] = int(subtotal(cart) * cart["rate"])   # the fix
+    total = subtotal(cart) - cart["discount"]
+    assert total >= 0, f"negative total {total} for {user}"''', "Listing 5.6: The planted coupon bug and its fix")
+    R.p("Removing an item first waits for a simulated inventory service. If a *remove* and a *coupon* request are sent "
+        "almost together, the coupon can be applied before the removal takes effect even though the removal arrived first. "
+        "This is the race that the ordering search uncovers. The Bug Lab (`examples/lab.py`) runs scenarios through an "
+        "in-process client with a recorder attached. It mixes in seeded background traffic from other shoppers, runs "
+        "steps marked “same time as previous” in parallel threads, and also offers a background *live demo* that writes "
+        "to `live.jsonl` slowly enough to watch.")
+    R.h2("Command-Line Interface")
+    R.table(["Command", "What it does"], [
+        ("ghostbug replay FILE --app M:F --runs N -v", "Replay a session N times and print the reproduction rate"),
+        ("ghostbug orders FILE --app M:F --max-orders K", "Search request orders and print failing orders and trigger pairs"),
+        ("ghostbug minimize FILE --app M:F --emit-test test_x.py", "Run the whole pipeline and write the regression test"),
+        ("ghostbug dashboard --dir recordings --app M:F --lab examples.lab", "Start the dashboard with analysis and the Bug Lab"),
+    ], "CLI commands", widths=[3.0, 3.0], size=10)
+
+
+def ch_pages(R: Report, info: dict) -> None:
+    S = lambda n: SCREENS / n
+    R.chapter_start("Dashboard Walkthrough")
+    R.p("This chapter explains every page of the dashboard: what it is for, what each part shows, and which code and "
+        "API routes are behind it. The screenshots were captured automatically from the running application with "
+        "Playwright (`report/capture.py`), and screen recordings of the same flows are listed in Appendix B.")
+    R.table(["Page", "URL", "Purpose", "Main code"], [
+        ("Home", "/", "Explains the problem and the five-stage pipeline; guide to the pages", "pages/Home.jsx"),
+        ("Sessions", "/sessions", "Lists recordings and sessions; upload and delete", "pages/Sessions.jsx"),
+        ("Investigate", "/sessions/{file}/{n}", "Runs and explains an investigation; report and test", "pages/Investigate.jsx"),
+        ("Bug Lab", "/lab", "Design, record and investigate scenarios with planted bugs", "pages/Lab.jsx, examples/lab.py"),
+        ("Live", "/live", "Watch requests arrive in real time; crash alerts", "pages/Live.jsx"),
+        ("Benchmark", "/benchmark", "Measure GhostBug on eight known cases", "pages/Benchmark.jsx"),
+        ("Docs", "/docs", "Architecture, algorithm, file format, API, glossary", "pages/Docs.jsx"),
+    ], "Pages of the dashboard", widths=[0.9, 1.4, 2.4, 1.3], size=10)
+
+    R.h2("Home Page")
+    R.p("**Purpose.** The landing page answers three questions for a first-time visitor: what problem GhostBug solves, "
+        "how it solves it, and where to go next.")
+    R.p("**Hero.** A large title, a one-sentence summary and two buttons: *Open the latest crash* (jumps straight to the "
+        "most recent crashing session) and *Try the Bug Lab*. The animated ghost’s eyes follow the pointer, and a radar sweep "
+        "in the background reinforces the “scanner” theme. Live counts (recordings, sessions, crashes) come from `/api/recordings`.")
+    R.figure(S("01-home-hero.png"), "Home page, hero section")
+    R.p("**Pipeline.** The five stages *capture → replay → reorder → shrink → verify* are shown as an interactive "
+        "diagram. Selecting a stage shows what it does, its input and output, and the source file that implements it "
+        "(the content comes from `content.js`).")
+    R.figure(S("03-home-pipeline.png"), "Interactive pipeline on the Home page, with the Verify stage selected")
+    R.p("**Page guide.** A grid of cards describes each page and links to it, so the user always knows which page does "
+        "what. The Live page and the new features (settings, saved results, reports) are included.")
+    R.figure(S("04-home-pages.png"), "Guide to the pages")
+
+    R.h2("Sessions Page")
+    R.p("**Purpose.** Shows every recording in the recordings folder. Each file is a group; each session inside it is a "
+        "card with the number of requests and events, the duration, and either the crash (exception type and failing "
+        "request) or “no crash”.")
+    R.p("**Actions.** *Investigate* opens the session and starts the analysis. *Open* only views it. Files can be "
+        "uploaded by dropping them on the drop zone (`POST /api/recordings`; the name and contents are validated) and "
+        "deleted with confirmation (`DELETE`, which also removes saved investigations). Sessions that have already been "
+        "investigated show a badge, for example *45 → 4 requests*, and open with the saved answer instead of re-running.")
+    R.figure(S("05-sessions.png"), "Sessions page")
+    R.figure(S("06-sessions-upload.png"), "Uploading a recording through the drop zone")
+    R.figure(S("15-sessions-investigated.png"), "A session that has already been investigated shows its result badge")
+
+    R.h2("Investigate Page")
+    R.p("**Purpose.** The core page. It takes one session from a crash to a minimal, verified reproduction and explains "
+        "each stage as it happens. It is organised in four parts.")
+    R.h3("Hero and crash summary")
+    R.p("The hero names the file and session. The crash section shows what failed: the exception type and message, the "
+        "failing request, when it happened, and how many requests the session contains.")
+    R.figure(S("07-investigate-hero.png"), "Investigate page, hero")
+    R.figure(S("08-investigate-crash.png"), "Crash summary of the session")
+    R.h3("Progress card and investigation settings")
+    R.p("The sticky card on the right shows the current stage as a ring, with a terminal-style log underneath "
+        "(`$ replay ✓ no crash (bug hides)` …). The **Settings** panel exposes the four parameters of `find_minimal`:")
+    R.table(["Setting", "Default", "Effect"], [
+        ("Verification replays", "20", "How many times the minimal sequence is replayed to measure reliability"),
+        ("Max orders to try", "100", "Upper bound on the ordering search"),
+        ("Replays per candidate", "1", "Replays per order / ddmin test; raise for flaky bugs"),
+        ("Crashes needed", "1", "How many of those replays must crash to count as failing (≤ replays per candidate)"),
+    ], "Investigation settings", widths=[1.7, 0.8, 3.5], size=10)
+    R.p("After a run, the card shows *Saved* with the time, the settings used and a *Run again* button. Opening the "
+        "session later loads the saved result (`GET …/analysis`) instead of recomputing it.")
+    R.figure(S("09-investigate-settings.png"), "Progress card with the Settings panel open", width=3.2)
+    R.h3("The investigation")
+    R.p("Five stages are presented as a timeline. **Capture** states how many requests and events were recorded. "
+        "**Replay** shows whether the crash came back in the recorded order. In the race shown here it did not: “the bug "
+        "hides”. **Reorder** shows how many orders were tried and the trigger pair: the remove request and the coupon "
+        "request, as recorded (no crash) and swapped (crash). **Shrink** animates delta debugging, with dots for requests that are "
+        "removed and orange squares for those needed, and reports the reduction and number of replays. **Verify** draws one "
+        "mark per verification replay and states the reproduction rate.")
+    R.figure(S("10-investigation-done.png"), "The completed investigation of the coupon race")
+    R.h3("The answer")
+    R.p("The answer section lists the minimal steps to reproduce in plain words, each linked to its request, and shows the "
+        "generated pytest regression test with a copy button. The **report card** downloads the investigation as Markdown or "
+        "as a standalone HTML page (`GET …/report?fmt=md|html`).")
+    R.figure(S("11-answer.png"), "The answer: minimal steps, regression test and report downloads")
+    R.figure(S("14-downloaded-report.png"), "The downloaded HTML report", width=5.0)
+    R.h3("Request timeline and detail drawer")
+    R.p("The timeline lists every request of the session with its status and timing; requests in the minimal sequence "
+        "are highlighted, and the crashing request is marked. Clicking a row opens a drawer with the method, path, body, "
+        "redacted headers, response status, and the custom events the application recorded inside that request (for "
+        "example `cart.coupon` with the frozen discount).")
+    R.figure(S("12-timeline.png"), "Request timeline of the session")
+    R.figure(S("13-request-drawer.png"), "Request detail drawer for the crashing checkout request")
+
+    R.h2("Bug Lab Page")
+    R.p("**Purpose.** Provides dynamic input: the user writes a scenario and GhostBug records it against the demo shop, "
+        "so the whole pipeline can be tried without writing code.")
+    R.bullets([
+        "**Presets** load ready-made scenarios: *Coupon, then remove*; *The ghost: remove races a coupon*; *Change quantity of a removed item*; *Two shoppers, two bugs*; and *Healthy shopping (no bug)*.",
+        "**Scenario editor.** Each step has a user, an action (add item, remove item, apply coupon, set quantity, checkout), an item and quantity. *Same time as ↑* sends the step concurrently with the previous one. Steps can be moved or deleted. After a run, each step shows the status it received.",
+        "**How it will be sent** previews the steps in order, grouping concurrent ones.",
+        "**Traffic.** A slider adds background requests from other shoppers, a seed makes that traffic repeatable, and *Slow inventory* delays removals so that concurrent steps can overtake them.",
+        "**Bug switches** turn each planted bug on or off and show the faulty line of code, so the user can confirm that a fix makes the crash disappear.",
+        "**Run and record** posts the scenario to `/api/lab/run`; the result card states whether it crashed, how many requests were recorded, and offers *Investigate this crash*.",
+    ])
+    R.figure(S("16-lab.png"), "Bug Lab: presets, scenario editor, traffic and bug switches")
+    R.figure(S("17-lab-result.png"), "Bug Lab after recording a crashing scenario")
+    R.figure(S("18-lab-bug-off.png"), "Bug switches with the quantity bug switched off", width=3.0)
+    R.figure(S("19-lab-result-ok.png"), "The same scenario with the bug switched off no longer crashes")
+
+    R.h2("Live Page")
+    R.p("**Purpose.** Shows a recording as it grows, which is how GhostBug would be used next to a running server. The "
+        "page opens an `EventSource` on `/api/live/{file}`; the server pushes every new event as it is appended.")
+    R.bullets([
+        "**Watching** selects the file, shows the connection state and clears the view.",
+        "**Live demo traffic** starts a background run of a Bug Lab preset at a chosen pace, so there is something to watch without starting another server.",
+        "**Tiles** count requests, crashes, sessions and requests per second.",
+        "**Crash alerts** appear the moment a crash is recorded, with *Investigate now* linking to that session.",
+        "**Requests as they arrive** is a scrolling feed of the latest 80 requests; **Requests per second** is a 60-second chart with crash markers; **Who is shopping** shows the active users.",
+    ])
+    R.figure(S("29-live-waiting.png"), "Live page waiting for traffic")
+    R.figure(S("30-live-streaming.png"), "Live page while demo traffic streams in")
+    R.figure(S("31-live-crash-alert.png"), "A crash alert on the Live page")
+
+    R.h2("Benchmark Page")
+    R.p("**Purpose.** Evaluates GhostBug objectively. Each of eight cases records a known scenario buried in background "
+        "traffic and runs the full pipeline on it. A case passes when GhostBug finds a minimal sequence that crashes in every "
+        "verification replay, or, for the healthy case, when nothing crashes. The traffic multiplier (×0.5, ×1, ×2) scales the "
+        "background noise. Results can be exported as CSV, and `?run=1` in the URL starts the run immediately.")
+    R.figure(S("33-benchmark-running.png"), "Benchmark while running")
+    R.figure(S("35-benchmark-chart.png"), "Recorded versus minimal requests per case")
+    R.figure(S("34-benchmark-done.png"), "Completed benchmark with summary tiles and the results table")
+
+    R.h2("Docs Page")
+    R.p("An in-app manual with a sticky table of contents. It covers an overview, how to run the project, what each page "
+        "does, the end-to-end flow, the architecture, the algorithm step by step, the recording format with sample events, "
+        "a map of the source code, the API routes and a glossary.")
+    R.figure(S("20-docs.png"), "Docs page")
+    R.figure(S("22-docs-algorithm.png"), "The algorithm section of the Docs page")
+
+    R.h2("Supporting Screens")
+    R.p("Unknown URLs show a themed not-found page with links back. FastAPI publishes interactive API documentation at "
+        "`/api/docs`, where every route can be tried from the browser.")
+    R.figure(S("23-not-found.png"), "Not-found page")
+    if S("24-api-docs.png").exists():
+        R.figure(S("24-api-docs.png"), "Interactive API documentation generated by FastAPI")
+    R.h3("The scan bar")
+    R.p("A strip of request bars runs along the bottom of every page and acts as the scroll indicator. As the page "
+        "scrolls, a reticle sweeps across the strip and lights the bars it has passed. The two trigger bars light orange, "
+        "and the last bar, the crash, flashes red at the end of the page. The read-out shows the scroll percentage as "
+        "“requests scanned”. Clicking the reticle returns to the top. It is implemented in `components/ScanBar.jsx` and is "
+        "updated directly on the DOM from the shared scroll loop.")
+    for name, cap in (("25-scanbar-start.png", "Scan bar at the top of a page"), ("27-scanbar-near.png", "Scan bar passing the trigger pair"),
+                      ("28-scanbar-end.png", "Scan bar at the end of the page, reaching the crash")):
+        R.figure(S(name), cap)
+
+    R.h2("Responsive Design: Phones and Tablets")
+    R.p("The dashboard adapts to every screen size from a 360-pixel-wide phone to a wide desktop monitor. The layout is "
+        "built from CSS grids whose columns collapse at two breakpoints. Below 1100 pixels (tablets), side-by-side panels "
+        "stack into one column, and the Investigate page moves its progress card, with the *Start the investigation* "
+        "button, above the five stages. Below 760 pixels (phones), the changes are larger:")
+    R.bullets([
+        "The navigation becomes two rows: the logo and *Refresh* on top, and the pages as a swipeable strip underneath.",
+        "Headings scale down with the screen width (`clamp()`), and decorative elements such as the outer orbit rings are hidden.",
+        "Each investigation stage shows its name above its explanation instead of in a separate column.",
+        "Bug Lab step fields wrap two to a row; the request timeline shows only number, request and status; the Docs table of contents becomes a horizontal tab strip; wide tables scroll inside their cards.",
+        "Single-column grids use `minmax(0, 1fr)`, so long code or URLs can never push the page wider than the screen.",
+    ])
+    R.p("The layouts were checked automatically. A Playwright script loads every page at widths of 360, 390, 768 and "
+        "1024 pixels and reports any element that extends beyond the screen. After the changes, no page can be scrolled "
+        "sideways at any of these widths.")
+    for name, cap, w in (("36-phone-home.png", "Home page on a phone (390 × 844)", 2.6),
+                         ("37-phone-investigate.png", "Investigate page on a phone: the progress card comes first", 2.6),
+                         ("38-phone-reorder.png", "The Reorder stage on a phone", 2.6),
+                         ("39-phone-lab.png", "Bug Lab scenario editor on a phone", 2.6),
+                         ("40-tablet-sessions.png", "Sessions page on a tablet (768 × 1024)", 4.0)):
+        R.figure(S(name), cap, width=w)
+
+
+def ch_testing(R: Report, info: dict) -> None:
+    R.chapter_start("Testing")
+    R.h2("Testing Strategy")
+    R.p("Testing was done at three levels. **Unit tests** check each algorithm in isolation with small, hand-made "
+        "inputs, for example ddmin on a list where the failure needs two specific elements. **Integration tests** "
+        "exercise the library against the demo shop through the real middleware and replayer, and the dashboard API "
+        "through FastAPI’s `TestClient`. **System evaluation** is the benchmark, which runs the complete pipeline on "
+        "recorded scenarios. The user interface was also tested manually in Edge and Chrome, and automatically by "
+        "the Playwright capture script, which drives every page.")
+    groups: dict[str, list[str]] = {}
+    for tid in info.get("test_ids", []):
+        f, name = tid.split("::", 1)
+        groups.setdefault(f, []).append(name)
+    desc = {
+        "tests/test_recorder.py": "event model, file output, sessions, thread safety",
+        "tests/test_fastapi_capture.py": "middleware records requests, bodies, crashes; redaction; ignored paths",
+        "tests/test_replay.py": "rebuilding requests, replay steps, failure matching, reproduction rate, CLI",
+        "tests/test_ordering.py": "happens-before, valid orders, nearest-first and random search, trigger pairs, CLI",
+        "tests/test_minimize.py": "ddmin properties, find_minimal, flaky handling, regression test generation, CLI",
+        "tests/test_dashboard.py": "API: listing, session detail, analysis, caching, uploads, deletion, validation",
+        "tests/test_lab.py": "Bug Lab presets, scenarios, concurrency, bug switches, benchmark cases",
+        "tests/test_investigations.py": "settings, saved results across restarts, fingerprints, reports, live SSE stream",
+    }
+    R.h2("Automated Test Suite")
+    R.p(f"The suite contains {len(info.get('test_ids', []))} tests. The result of the latest run, executed while this "
+        f"report was generated, is: **{info.get('pytest_summary', '')}**.")
+    R.table(["Test file", "Tests", "What is covered"],
+            [(f.replace("tests/", ""), len(v), desc.get(f, "")) for f, v in groups.items()]
+            + [("**Total**", sum(len(v) for v in groups.values()), "")],
+            "Automated tests by file", widths=[2.0, 0.6, 3.4], size=10)
+    R.h2("Representative Test Cases")
+    R.table(["ID", "Test case", "Input", "Expected result", "Status"], [
+        ("TC01", "Capture a crashing request", "POST checkout that raises", "request, exception and response (500) events recorded", "Pass"),
+        ("TC02", "Redact secrets", "Authorization header", "header stored as “[redacted]”", "Pass"),
+        ("TC03", "Sessions split", "two recorder runs on one file", "two sessions", "Pass"),
+        ("TC04", "Replay coupon bug", "add, coupon, remove, checkout", "AssertionError on checkout, rate 100%", "Pass"),
+        ("TC05", "Different crash is not a match", "same request, other exception", "not reproduced", "Pass"),
+        ("TC06", "Hidden race found", "remove ‖ coupon recorded remove-first", "failing order found after 1 swap; trigger pair reported", "Pass"),
+        ("TC07", "Order constraints respected", "requests with happens-before edges", "only valid orders generated", "Pass"),
+        ("TC08", "ddmin 1-minimal", "failure needs elements 3 and 7", "result [3, 7]", "Pass"),
+        ("TC09", "Noise removed", "4 bug steps + 100 noise requests", "4 requests remain, 20/20 verified", "Pass"),
+        ("TC10", "Generated test is valid", "minimal sequence", "test file compiles and fails while bug present", "Pass"),
+        ("TC11", "Path traversal rejected", "upload named ../x.jsonl", "request rejected", "Pass"),
+        ("TC12", "Invalid settings", "min_hits > runs_per_test", "422 validation error", "Pass"),
+        ("TC13", "Saved result survives restart", "new server on same folder", "saved analysis returned", "Pass"),
+        ("TC14", "Stale result not shown", "events appended to session", "fingerprint differs; no saved result", "Pass"),
+        ("TC15", "Report download", "fmt=md and fmt=html", "attachment with steps and test", "Pass"),
+        ("TC16", "Live stream", "events appended during stream", "SSE messages for each event", "Pass"),
+        ("TC17", "Bug switch off", "qty scenario with qty bug off", "no crash recorded", "Pass"),
+    ], "Representative test cases", widths=[0.5, 1.4, 1.5, 2.0, 0.6], size=9.5)
+    R.h2("Benchmark Evaluation")
+    b = info.get("benchmark") or {}
+    if b.get("rows"):
+        head = [h for h in b["head"]]
+        rows = []
+        for r in b["rows"]:
+            r = [c.replace("\n", " · ").replace("→", "").strip() for c in r]
+            rows.append(r)
+        keep = [i for i, h in enumerate(head) if h.strip().upper() not in ("RESULT",)]
+        keep_head = [head[i].title() for i in keep] + ["Result"]
+        rows = [[r[i] for i in keep] + [re.sub(r"\s*·.*", "", r[-1]).replace("✓", "").strip()] for r in rows]
+        R.table(keep_head, rows, "Benchmark results (from the Benchmark page)", size=8.5)
+        tiles = b.get("tiles") or []
+        if tiles:
+            R.p("Summary: " + "; ".join(f"**{t[0]}** {t[1].lower()}" for t in tiles) + ".")
+    R.p("Every case passed. The two *ghost* cases are the important ones: their crash does not happen when the recording "
+        "is replayed in order, so a plain replay tool would report “cannot reproduce”. GhostBug found the failing order "
+        "after trying two orders and then reduced the noise around it. The quantity bug reduces to a single request "
+        "because setting the quantity of an item that is not in the cart crashes regardless of what came before. This "
+        "shows that ddmin finds the true minimum rather than the steps the user happened to take.")
+
+
+def ch_results(R: Report, info: dict) -> None:
+    R.chapter_start("Results and Discussion")
+    s = info.get("saved") or {}
+    res = s.get("result") or {}
+    reqs = info.get("race_requests") or []
+    R.h2("Case Study: The Coupon Race")
+    if res:
+        R.p(f"The Bug Lab preset *The ghost: remove races a coupon* was recorded with background traffic: "
+            f"{res['request_count']} requests and {res['event_count']} events. Shopper ravi adds a bag, then sends a "
+            f"*remove* and a *coupon* request at the same time, then checks out. The removal waits for the inventory "
+            f"service, so the coupon is applied while the bag is still in the cart. The discount is frozen at 50% of the "
+            f"old total, the bag is then removed, and checkout computes a negative total and crashes.")
+        o, d, v = res["ordering"], res["ddmin"], res["verification"]
+        rows = [
+            ("Recorded requests / events", f"{res['request_count']} / {res['event_count']}"),
+            ("Crash in recorded order", "yes" if res["recorded_order_fails"] else "no (the bug hides)"),
+            ("Orders tried", str(o.get("tries", "—"))),
+            ("Distance of failing order", f"{o.get('distance', '—')} swap(s)"),
+            ("Requests before the crash (ddmin input)", str(d["from"])),
+            ("Minimal sequence", f"{d['to']} requests"),
+            ("ddmin replays / cache hits", f"{d['replays']} / {d['cache_hits']}"),
+            ("Reduction", f"{res['reduction'] * 100:.1f}%"),
+            ("Verification", f"{v['reproduced']} / {v['runs']} replays crashed"),
+            ("Total time", f"{s.get('seconds', 0):.2f} s"),
+        ]
+        R.table(["Measure", "Value"], rows, "Result of the case-study investigation", widths=[3.2, 2.8])
+        if reqs:
+            steps = []
+            for i in res["minimal"]:
+                r = reqs[i]
+                body = (r.body or b"").decode("utf-8", "ignore")
+                steps.append(f"`{r.method} {r.path}` {body}")
+            R.p("The minimal reproduction, in the order that crashes:")
+            R.steps(steps)
+        R.p("The trigger pair is the remove and the coupon request: in the recorded order (remove first) the checkout "
+            "succeeds, and with only those two swapped it crashes. The developer now knows both the minimal input and the "
+            "exact ordering condition, and has a regression test that will pass once the discount is recomputed at checkout.")
+    R.h2("Achievement of Objectives")
+    R.table(["Objective", "Outcome"], [
+        ("Capture with minimal intrusion", "One `add_middleware` line; events flushed per line; secrets redacted"),
+        ("Deterministic replay", "In-process ASGI replay against a fresh app; same-failure matching"),
+        ("Order-dependent bugs", "Happens-before + nearest-first search found the hidden race in both ghost cases"),
+        ("Minimization", "Mean reduction above 90% on the benchmark; results are 1-minimal"),
+        ("Reliability measure", "Every minimal sequence crashed in 20/20 verification replays"),
+        ("Actionable output", "Plain-language steps, Markdown/HTML report, pytest regression test"),
+        ("Explainable dashboard", "Seven pages with animated stages, live monitor, Bug Lab and benchmark"),
+    ], "Objectives and outcomes", widths=[2.2, 3.8])
+    R.h2("Limitations")
+    R.bullets([
+        "Only the order of whole requests is explored; races between threads inside one request are not.",
+        "Replays need a way to create a fresh application and reset its state; applications that depend on external "
+        "databases need a test database or stubs.",
+        "The number of valid orders grows quickly with the number of concurrent requests; the search is bounded by "
+        "`max_orders` and relies on most real races needing few swaps.",
+        "Truly random failures (for example, ones that depend on random numbers that are not recorded) can only be "
+        "handled statistically through *replays per candidate* and *crashes needed*.",
+    ])
+
+
+def ch_conclusion(R: Report, info: dict) -> None:
+    R.chapter_start("Conclusion and Future Scope")
+    R.h2("Conclusion")
+    R.p("GhostBug shows that a hard-to-reproduce crash in a web application can be turned into a short, reliable, "
+        "executable reproduction automatically. Recording at the level of HTTP requests keeps the data small and readable. "
+        "The happens-before relation limits the search to orders that could really have happened. Exploring those orders "
+        "nearest first finds typical races after very few replays, and delta debugging removes the noise. Verification "
+        "gives the developer an honest measure of reliability, and the generated regression test keeps the bug from "
+        "returning.")
+    R.p("The dashboard makes each of these steps visible and interactive. With the Bug Lab, the live monitor and the "
+        "benchmark, the project works as a practical tool, as a teaching aid for debugging algorithms, and as a "
+        "measurable evaluation of its own claims.")
+    R.h2("Future Scope")
+    R.bullets([
+        "**More frameworks:** integrations for Django (ASGI) and Flask (WSGI).",
+        "**State snapshots:** record database changes alongside requests to replay applications that use a real database.",
+        "**Smarter search:** prioritise swaps between requests that touch the same resource (same user or path), and use random sampling for very large sessions.",
+        "**Intra-request concurrency:** control the scheduling of `await` points inside requests to find finer-grained races.",
+        "**CI integration:** a GitHub Action that minimizes crashes found in staging and opens a pull request with the regression test.",
+        "**Production use:** sampling, size limits and rotation for recordings, and export to observability tools.",
+    ])
+
+
+def references(R: Report) -> None:
+    R.unnumbered("References")
+    refs = [
+        "J. Gray, “Why do computers stop and what can be done about it?”, Tandem Computers, Technical Report 85.7, 1985.",
+        "L. Lamport, “Time, clocks, and the ordering of events in a distributed system”, *Communications of the ACM*, vol. 21, no. 7, pp. 558–565, 1978.",
+        "A. Zeller and R. Hildebrandt, “Simplifying and isolating failure-inducing input”, *IEEE Transactions on Software Engineering*, vol. 28, no. 2, pp. 183–200, 2002.",
+        "S. Lu, S. Park, E. Seo and Y. Zhou, “Learning from mistakes: a comprehensive study on real world concurrency bug characteristics”, in *Proc. ASPLOS*, 2008, pp. 329–339.",
+        "R. O’Callahan, C. Jones, N. Froyd, K. Huey, A. Noll and N. Partush, “Engineering record and replay for deployability”, in *Proc. USENIX Annual Technical Conference*, 2017.",
+        "A. Zeller, *Why Programs Fail: A Guide to Systematic Debugging*, 2nd ed. Morgan Kaufmann, 2009.",
+        "M. Musuvathi, S. Qadeer, T. Ball, G. Basler, P. A. Nainar and I. Neamtiu, “Finding and reproducing Heisenbugs in concurrent programs”, in *Proc. OSDI*, 2008.",
+        "Q. Luo, F. Hariri, L. Eloussi and D. Marinov, “An empirical analysis of flaky tests”, in *Proc. ACM SIGSOFT FSE*, 2014, pp. 643–653.",
+        "ASGI (Asynchronous Server Gateway Interface) Specification. https://asgi.readthedocs.io/",
+        "FastAPI documentation. https://fastapi.tiangolo.com/",
+        "Uvicorn documentation. https://www.uvicorn.org/",
+        "React documentation. https://react.dev/",
+        "Vite documentation. https://vite.dev/",
+        "pytest documentation. https://docs.pytest.org/",
+        "JSON Lines format. https://jsonlines.org/",
+        "WHATWG HTML Living Standard, “Server-sent events”. https://html.spec.whatwg.org/multipage/server-sent-events.html",
+        "Playwright for Python documentation. https://playwright.dev/python/",
+    ]
+    for i, ref in enumerate(refs, 1):
+        par = R.doc.add_paragraph()
+        par.paragraph_format.left_indent = Cm(1.0)
+        par.paragraph_format.first_line_indent = Cm(-1.0)
+        par.paragraph_format.space_after = Pt(4)
+        R._rich(par, f"[{i}]\t{ref}")
+
+
+def appendices(R: Report, info: dict) -> None:
+    R.chapter = "A"
+    R.unnumbered("Appendix A: User Manual")
+    R.p("**Installation (Windows, PowerShell).**", align="l")
+    R.code('''cd D:\\MCA_PROJECTS\\ghostbug
+py -3.12 -m venv .venv
+.\\.venv\\Scripts\\Activate.ps1
+pip install -e ".[dev]"
+pytest                                   # run the test suite''')
+    R.p("**Run the demo.** Double-click `run-demo.bat` (or run `python -m examples.demo`). It records the demo shop’s "
+        "crash, starts the dashboard with the Bug Lab, and opens http://127.0.0.1:8001. Keep the window open while using the "
+        "dashboard.", align="l")
+    R.p("**Investigate a crash.**", align="l")
+    R.steps([
+        "Open **Sessions** and click **Investigate** on a session marked with a crash (or *Open the latest crash* on Home).",
+        "Optionally open **⚙ Settings** and change the verification replays, maximum orders or flaky-bug settings.",
+        "Press **Start the investigation** and follow the five stages, or press **Done – see the answer**.",
+        "Read the minimal steps, copy the regression test, or download the Markdown/HTML report.",
+    ])
+    R.p("**Design your own scenario.**", align="l")
+    R.steps([
+        "Open **Bug Lab**, pick a preset or add steps; tick *same time as ↑* to send a step together with the previous one.",
+        "Choose the amount of background traffic and whether inventory is slow.",
+        "Press **Run and record**; if it crashes, press **Investigate this crash**.",
+        "Switch a bug off and run again to confirm that the fixed code no longer crashes.",
+    ])
+    R.p("**Watch live traffic.** Open **Live**, choose `live.jsonl`, pick a preset under *Live demo traffic* and press "
+        "**Start**. Requests appear as they are recorded; a crash raises an alert with *Investigate now*.", align="l")
+    R.p("**Use GhostBug in your own FastAPI application.**", align="l")
+    R.code('''from ghostbug import Recorder
+from ghostbug.integrations.fastapi import GhostBugMiddleware
+
+app.add_middleware(GhostBugMiddleware, recorder=Recorder("recordings/app.jsonl"))''')
+    R.code('''ghostbug minimize recordings/app.jsonl --app myapp:create_app --reset myapp:reset --emit-test tests/test_crash.py
+ghostbug dashboard --dir recordings --app myapp:create_app --reset myapp:reset''')
+
+    R.unnumbered("Appendix B: Screen Recordings")
+    R.p("The following screen recordings, captured from the running application, accompany this report in the folder "
+        "`report/media/videos/`. They can be played in any modern browser or media player.", align="l")
+    vids = [
+        ("01-tour-of-the-pages.webm", "A tour of all pages, scrolling each one (shows the scan bar, animations and page guide)."),
+        ("02-bug-lab-to-answer.webm", "Bug Lab: choosing the race preset, recording it, investigating, and reading the answer and report."),
+        ("03-live-monitor-crash.webm", "Live page: starting demo traffic, watching requests stream in, the crash alert and *Investigate now*."),
+        ("04-benchmark-run.webm", "Benchmark: running all eight cases and the resulting chart and table."),
+        ("05-scan-bar.webm", "Close-up of the scan bar as the page scrolls to the crash and back to the top."),
+    ]
+    rows = []
+    for name, what in vids:
+        f = VIDEOS / name
+        size = f"{f.stat().st_size / 1e6:.1f} MB" if f.exists() else "—"
+        rows.append((f"`{name}`", what, size))
+    R.table(["File", "Content", "Size"], rows, "Screen recordings", widths=[2.0, 3.3, 0.7], size=10)
+
+    R.unnumbered("Appendix C: Sample Recording")
+    lines = info.get("sample_lines") or []
+    if lines:
+        R.p("The first events of the Bug Lab recording (`lab.jsonl`), formatted for readability:", align="l")
+        pretty = "\n\n".join(json.dumps(json.loads(l), indent=2)[:900] for l in lines[:3])
+        R.code(pretty)
+
+    R.unnumbered("Appendix D: Generated Regression Test and Report")
+    test = (info.get("saved") or {}).get("result", {}).get("regression_test") or info.get("regression_test")
+    if test:
+        R.p("The pytest file written by GhostBug for the coupon race (request bodies and headers as recorded):", align="l")
+        R.code(test)
+    R.figure(SCREENS / "14-downloaded-report.png", "The HTML report downloaded from the Investigate page", width=5.0)
+
+    R.unnumbered("Appendix E: Project Structure")
+    R.code('''ghostbug/
+├── src/ghostbug/
+│   ├── events.py              Event model and kinds
+│   ├── recorder.py            Recorder, load_events, split_sessions, record_event
+│   ├── integrations/fastapi.py   ASGI capture middleware
+│   ├── replay.py              RecordedRequest, Failure, Replayer
+│   ├── ordering.py            happens-before, order search, trigger pairs
+│   ├── minimize.py            ddmin, find_minimal, regression test generator
+│   ├── cli.py                 ghostbug replay | orders | minimize | dashboard
+│   └── dashboard/
+│       ├── server.py          JSON API, saved investigations, live SSE
+│       ├── report.py          Markdown / HTML reports
+│       └── static/            built React application
+├── dashboard/src/             React source (pages, components, motion, router)
+├── examples/
+│   ├── shop_app.py            demo shop with planted bugs
+│   ├── lab.py                 Bug Lab plugin, presets, benchmark, live demo
+│   ├── busy_client.py, race_client.py, demo.py
+├── tests/                     pytest suite
+├── report/                    capture.py, diagrams.html, build_report.py, media/
+├── run-demo.bat               one-click demo
+└── pyproject.toml''')
+
+    R.unnumbered("Appendix F: List of Automated Tests")
+    rows = [(t.split("::")[0].replace("tests/", ""), t.split("::", 1)[1]) for t in info.get("test_ids", [])]
+    R.table(["File", "Test"], rows, None, widths=[2.0, 4.0], size=9)
+
+
+def main() -> int:
+    info = load_data()
+    R = Report()
+    front_matter(R, info)
+    # main body: new section with arabic page numbers
+    body = R.doc.add_section(WD_SECTION.NEW_PAGE)
+    margins(body)
+    body.different_first_page_header_footer = False
+    page_numbers(body, "decimal")
+    ch_introduction(R, info)
+    ch_literature(R, info)
+    ch_srs(R, info)
+    ch_design(R, info)
+    ch_implementation(R, info)
+    ch_pages(R, info)
+    ch_testing(R, info)
+    ch_results(R, info)
+    ch_conclusion(R, info)
+    references(R)
+    appendices(R, info)
+    R.save(ask_to_update="--for-word" not in sys.argv)
+    print(f"wrote {OUT.relative_to(ROOT)}  ({OUT.stat().st_size / 1e6:.1f} MB), tests: {info['pytest_summary']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

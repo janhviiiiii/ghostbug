@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GhostBug report diagrams</title>
+<style>
+  :root { --ink: #10282a; --muted: #4f6a67; --line: #2d6f72; --teal: #1aa6aa; --teal-wash: #e3f4f3; --orange: #e85a25; --orange-wash: #fdeee6; --red: #c43b3c; --red-wash: #fbe6e6; --grey: #f3f6f6; }
+  body { margin: 0; padding: 24px; background: #fff; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  .diagram { position: relative; width: 1100px; padding: 26px 28px 30px; margin: 0 0 40px; background: #fff; border: 1px solid #d5e2e1; }
+  .diagram h2 { margin: 0 0 18px; font-size: 16px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+  .box { position: relative; z-index: 1; border: 2px solid var(--line); border-radius: 10px; background: #fff; padding: 10px 12px; text-align: center; font-weight: 600; }
+  .box small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .box.core { background: var(--teal-wash); }
+  .box.ext { border-style: dashed; background: var(--grey); }
+  .box.out { border-color: var(--orange); background: var(--orange-wash); }
+  .box.store { border-radius: 0; border-left: 0; border-right: 0; background: #fff; }
+  .box.proc { border-radius: 50%; aspect-ratio: 1.6; display: grid; place-content: center; width: 190px; justify-self: center; }
+  .box.slim { width: 150px; }
+  .group { position: relative; border: 1.5px dashed #9bb9b7; border-radius: 14px; padding: 34px 16px 16px; }
+  .group > .label { position: absolute; top: 9px; left: 14px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+  .stack { display: grid; gap: 30px; }
+  svg.wires, svg.labels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  svg.wires { z-index: 0; }
+  svg.labels { z-index: 3; }
+  svg.labels text { font: 12px "Segoe UI", sans-serif; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+  .grid { display: grid; gap: 34px; align-items: center; }
+  /* class diagram */
+  .cls { border: 2px solid var(--line); border-radius: 6px; background: #fff; font-size: 12.5px; text-align: left; position: relative; z-index: 1; }
+  .cls .n { background: var(--teal-wash); font-weight: 700; padding: 6px 10px; border-bottom: 2px solid var(--line); text-align: center; }
+  .cls .a, .cls .m { padding: 6px 10px; font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.5; }
+  .cls .a { border-bottom: 1px solid #b9d0ce; }
+  .cls .a:last-child { border-bottom: 0; }
+  /* use case */
+  .actor { text-align: center; font-weight: 600; z-index: 1; position: relative; justify-self: center; }
+  .actor svg { display: block; margin: 0 auto 4px; }
+  .uc { border: 2px solid var(--line); border-radius: 50%; padding: 12px 18px; text-align: center; background: #fff; font-size: 13px; z-index: 1; position: relative; }
+  .system { position: relative; border: 2px solid var(--ink); border-radius: 8px; padding: 40px 26px 22px; }
+  .system > .label { position: absolute; top: 10px; left: 0; right: 0; text-align: center; font-weight: 700; }
+  /* sequence */
+  .seq svg text { font: 12.5px "Segoe UI", sans-serif; fill: var(--ink); }
+</style>
+</head>
+<body>
+
+<!-- 1. Architecture -->
+<div class="diagram" id="d-architecture">
+  <h2>Figure: System architecture of GhostBug</h2>
+  <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 90px; align-items: stretch;">
+    <div class="group">
+      <span class="label">Runtime (target application)</span>
+      <div class="stack" style="gap: 48px;">
+        <div class="box ext" id="a-users">Users · Bug Lab · Live demo<small>HTTP traffic</small></div>
+        <div class="box core" id="a-mw">GhostBugMiddleware<small>integrations/fastapi.py</small></div>
+        <div class="box ext" id="a-app">FastAPI application<small>examples/shop_app.py</small></div>
+        <div class="box core" id="a-rec">Recorder<small>recorder.py · events.py</small></div>
+      </div>
+    </div>
+    <div class="group">
+      <span class="label">Analysis engine</span>
+      <div class="stack">
+        <div class="box store" id="a-file">recordings/*.jsonl<small>JSON Lines, one event per line</small></div>
+        <div class="box core" id="a-replay">Replayer<small>replay.py · in-process ASGI</small></div>
+        <div class="box core" id="a-order">Ordering search<small>ordering.py · happens-before</small></div>
+        <div class="box core" id="a-dd">ddmin + verification<small>minimize.py</small></div>
+        <div class="box out" id="a-out">Minimal steps · reliability · pytest test</div>
+      </div>
+    </div>
+    <div class="group">
+      <span class="label">Presentation</span>
+      <div class="stack" style="gap: 44px;">
+        <div class="box" id="a-ui">React single-page app<small>7 pages · Vite build</small></div>
+        <div class="box core" id="a-server">Dashboard server<small>dashboard/server.py · FastAPI</small></div>
+        <div class="box store" id="a-saved">.ghostbug/*.json<small>saved investigations</small></div>
+        <div class="box" id="a-cli">ghostbug CLI<small>cli.py</small></div>
+      </div>
+    </div>
+  </div>
+  <svg class="wires" data-wires='[
+    ["a-users","a-mw","requests",{"s":"b","e":"t"}],
+    ["a-mw","a-app","forward",{"s":"b","e":"t","x":"a","dx":-50}],
+    ["a-app","a-mw","response / exception",{"s":"t","e":"b","x":"a","dx":50,"ly":-22}],
+    ["a-mw","a-rec","events",{"s":"r","e":"r","out":30,"at":1,"eo":-12,"ly":40}],
+    ["a-rec","a-file","append",{"s":"r","e":"l","dm":-8,"at":1,"so":12}],
+    ["a-file","a-replay","load",{"s":"b","e":"t"}],
+    ["a-replay","a-order","no crash? reorder",{"s":"b","e":"t"}],
+    ["a-order","a-dd","failing order",{"s":"b","e":"t"}],
+    ["a-dd","a-out","shrink + verify",{"s":"b","e":"t"}],
+    ["a-ui","a-server","JSON / SSE",{"s":"b","e":"t","both":1}],
+    ["a-server","a-saved","save / load",{"s":"b","e":"t","both":1}],
+    ["a-server","a-replay","find_minimal()",{"s":"l","e":"r","eo":-10,"dm":12,"at":2,"ly":-2}],
+    ["a-cli","a-replay","replay / orders / minimize",{"s":"l","e":"r","eo":10,"dm":-12,"at":1}]
+  ]'></svg>
+</div>
+
+<!-- 2. DFD level 0 -->
+<div class="diagram" id="d-dfd0">
+  <h2>Figure: Data flow diagram, level 0 (context diagram)</h2>
+  <div class="grid" style="grid-template-columns: 1fr 340px 1fr; grid-template-rows: 1fr 1fr; gap: 60px 0;">
+    <div class="box ext slim" id="c-user" style="justify-self:start">End users<small>shoppers</small></div>
+    <div class="box proc core" id="c-sys" style="grid-row: span 2; width: 300px;">0<br>GhostBug<small>record · investigate · report</small></div>
+    <div class="box ext slim" id="c-dev" style="justify-self:end">Developer<small>dashboard / CLI</small></div>
+    <div class="box ext slim" id="c-app" style="justify-self:start">Web application<small>FastAPI</small></div>
+    <div class="box ext slim" id="c-ci" style="justify-self:end">Test suite<small>pytest</small></div>
+  </div>
+  <svg class="wires" data-wires='[
+    ["c-user","c-sys","HTTP requests",{"s":"r","e":"l","y":"a"}],
+    ["c-sys","c-app","requests (passed through)",{"s":"l","e":"r","y":"b","dy":-12}],
+    ["c-app","c-sys","responses, exceptions",{"s":"r","e":"l","y":"a","dy":12,"below":1}],
+    ["c-dev","c-sys","session, settings, scenarios, uploads",{"s":"l","e":"r","y":"a","dy":-12}],
+    ["c-sys","c-dev","report, minimal steps, reliability",{"s":"r","e":"l","y":"b","dy":12,"below":1}],
+    ["c-sys","c-ci","regression test",{"s":"r","e":"l","y":"b"}]
+  ]'></svg>
+</div>
+
+<!-- 3. DFD level 1 -->
+<div class="diagram" id="d-dfd1">
+  <h2>Figure: Data flow diagram, level 1</h2>
+  <div class="grid" style="grid-template-columns: 150px 1fr 1fr 1fr; row-gap: 56px; column-gap: 70px; margin-bottom: 50px;">
+    <div class="box ext" id="l-user">Users</div>
+    <div class="box proc core" id="l-p1">1.0<br>Capture<small>middleware</small></div>
+    <div class="box store" id="l-d1">D1 Recordings<small>*.jsonl</small></div>
+    <div class="box proc core" id="l-p2">2.0<br>Split &amp; summarize<small>sessions</small></div>
+
+    <div class="box ext" id="l-dev">Developer</div>
+    <div class="box proc core" id="l-p6">6.0<br>Present<small>dashboard</small></div>
+    <div class="box proc core" id="l-p3">3.0<br>Replay<small>reproduce</small></div>
+    <div class="box proc core" id="l-p4">4.0<br>Reorder<small>ordering search</small></div>
+
+    <div class="box ext" id="l-ci">Test suite</div>
+    <div class="box store" id="l-d2">D2 Saved<br>investigations<small>.ghostbug/*.json</small></div>
+    <div class="box proc core" id="l-p7">7.0<br>Verify &amp;<br>emit test</div>
+    <div class="box proc core" id="l-p5">5.0<br>Shrink<small>ddmin</small></div>
+  </div>
+  <svg class="wires" data-wires='[
+    ["l-user","l-p1","requests",{"s":"r","e":"l","y":"a"}],
+    ["l-p1","l-d1","events",{"s":"r","e":"l","y":"b"}],
+    ["l-d1","l-p2","events",{"s":"r","e":"l","y":"a"}],
+    ["l-p2","l-p6","session summaries",{"s":"b","e":"t","at":1}],
+    ["l-dev","l-p6","choice, settings",{"s":"r","e":"l","y":"a","dy":-12}],
+    ["l-p6","l-dev","report",{"s":"l","e":"r","y":"b","dy":12,"below":1}],
+    ["l-p6","l-p3","session",{"s":"r","e":"l","y":"a"}],
+    ["l-p3","l-p4","no crash",{"s":"r","e":"l","y":"a"}],
+    ["l-p4","l-p5","failing order",{"s":"b","e":"t"}],
+    ["l-p3","l-p5","crashing sequence",{"s":"b","e":"t","eo":-55,"so":30,"at":1}],
+    ["l-p5","l-p7","minimal sequence",{"s":"l","e":"r","y":"a"}],
+    ["l-p7","l-d2","result",{"s":"l","e":"r","y":"a"}],
+    ["l-d2","l-p6","saved result",{"s":"t","e":"b"}],
+    ["l-p7","l-ci","regression test (pytest file)",{"s":"b","e":"b","out":28,"at":1}]
+  ]'></svg>
+</div>
+
+<!-- 4. Use case -->
+<div class="diagram" id="d-usecase">
+  <h2>Figure: Use case diagram</h2>
+  <div class="grid" style="grid-template-columns: 120px 1fr 120px; gap: 70px;">
+    <div class="actor" id="u-dev"><svg width="40" height="64" viewBox="0 0 40 64"><circle cx="20" cy="10" r="8" fill="none" stroke="#10282a" stroke-width="2"/><path d="M20 18v24M4 28h32M20 42 8 62M20 42l12 20" stroke="#10282a" stroke-width="2" fill="none"/></svg>Developer</div>
+    <div class="system">
+      <span class="label">GhostBug system</span>
+      <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 16px 46px; align-items: start;">
+        <div class="stack" style="gap:16px">
+          <div class="uc" id="u2">Browse sessions &amp; recordings</div>
+          <div class="uc" id="u3">Upload / delete a recording</div>
+          <div class="uc" id="u4">Investigate a crash</div>
+          <div class="uc" id="u5">Adjust investigation settings</div>
+          <div class="uc" id="u6">Download report &amp; regression test</div>
+          <div class="uc" id="u9">Monitor traffic live</div>
+          <div class="uc" id="u12">Use the CLI (replay / orders / minimize)</div>
+        </div>
+        <div class="stack" style="gap:16px">
+          <div class="uc" id="u1">Record application traffic</div>
+          <div style="height: 40px"></div>
+          <div class="uc" id="u7">Design &amp; run a scenario (Bug Lab)</div>
+          <div class="uc" id="u8">Toggle planted bugs</div>
+          <div class="uc" id="u10">Run the benchmark</div>
+          <div class="uc" id="u11">Read documentation</div>
+        </div>
+      </div>
+    </div>
+    <div class="stack" style="gap: 70px;">
+      <div class="actor" id="u-users"><svg width="40" height="64" viewBox="0 0 40 64"><circle cx="20" cy="10" r="8" fill="none" stroke="#10282a" stroke-width="2"/><path d="M20 18v24M4 28h32M20 42 8 62M20 42l12 20" stroke="#10282a" stroke-width="2" fill="none"/></svg>End users</div>
+      <div class="actor" id="u-exam"><svg width="40" height="64" viewBox="0 0 40 64"><circle cx="20" cy="10" r="8" fill="none" stroke="#10282a" stroke-width="2"/><path d="M20 18v24M4 28h32M20 42 8 62M20 42l12 20" stroke="#10282a" stroke-width="2" fill="none"/></svg>Evaluator</div>
+    </div>
+  </div>
+  <svg class="wires" data-plain="1" data-wires='[
+    ["u-dev","u2","",{"s":"r","e":"l","straight":1}],["u-dev","u3","",{"s":"r","e":"l","straight":1}],["u-dev","u4","",{"s":"r","e":"l","straight":1}],["u-dev","u5","",{"s":"r","e":"l","straight":1}],["u-dev","u6","",{"s":"r","e":"l","straight":1}],["u-dev","u9","",{"s":"r","e":"l","straight":1}],["u-dev","u12","",{"s":"r","e":"l","straight":1}],
+    ["u-users","u1","",{"s":"l","e":"r","straight":1}],
+    ["u-exam","u7","",{"s":"l","e":"r","straight":1}],["u-exam","u8","",{"s":"l","e":"r","straight":1}],["u-exam","u10","",{"s":"l","e":"r","straight":1}],["u-exam","u11","",{"s":"l","e":"r","straight":1}]
+  ]'></svg>
+</div>
+
+<!-- 5. Class diagram -->
+<div class="diagram" id="d-class">
+  <h2>Figure: Class diagram of the core library</h2>
+  <div class="grid" style="grid-template-columns: repeat(4, 1fr); gap: 56px 64px; align-items: start; padding-top: 22px;">
+    <div class="cls" id="k-event"><div class="n">Event</div><div class="a">seq: int<br>kind: EventKind<br>name: str<br>trace_id: str<br>wall_time: float<br>mono_ns: int<br>payload: dict</div><div class="m">to_dict()<br>from_dict(data)</div></div>
+    <div class="cls" id="k-recorder"><div class="n">Recorder</div><div class="a">path: Path<br>- _lock: Lock<br>- _seq: int</div><div class="m">record(kind, name,<br>&nbsp; trace_id, payload)<br>close()</div></div>
+    <div class="cls" id="k-mw"><div class="n">GhostBugMiddleware</div><div class="a">app: ASGIApp<br>recorder: Recorder<br>ignore_paths</div><div class="m">__call__(scope,<br>&nbsp; receive, send)</div></div>
+    <div class="cls" id="k-kind"><div class="n">«enum» EventKind</div><div class="a">REQUEST<br>RESPONSE<br>EXCEPTION<br>CUSTOM</div></div>
+
+    <div class="cls" id="k-req"><div class="n">RecordedRequest</div><div class="a">seq, trace_id<br>method, path, query<br>headers, body<br>recorded_status<br>recorded_exception<br>start_ns, end_ns</div><div class="m">name</div></div>
+    <div class="cls" id="k-replayer"><div class="n">Replayer</div><div class="a">app_factory<br>reset<br>header_overrides</div><div class="m">replay(requests,<br>&nbsp; expected)<br>reproduce(requests,<br>&nbsp; expected, runs)</div></div>
+    <div class="cls" id="k-result"><div class="n">ReplayResult /<br>ReproductionReport</div><div class="a">steps: StepResult[]<br>reproduced: bool<br>runs, rate</div></div>
+    <div class="cls" id="k-failure"><div class="n">Failure</div><div class="a">request_name<br>exception_type<br>status</div><div class="m">matches(step): bool</div></div>
+
+    <div class="cls" id="k-orderrep"><div class="n">OrderingReport</div><div class="a">requests<br>trials: OrderTrial[]<br>first_failing<br>exhausted</div><div class="m">triggers()<br>summary()</div></div>
+    <div class="cls" id="k-repro"><div class="n">Reproduction</div><div class="a">expected: Failure<br>original, minimal<br>ordering: OrderingReport<br>stats: DDStats<br>verification</div><div class="m">reduction<br>summary()</div></div>
+    <div class="cls" id="k-dd"><div class="n">DDStats</div><div class="a">tests: int<br>cache_hits: int</div></div>
+    <div class="cls" id="k-fns"><div class="n">«module functions»</div><div class="m">happens_before(reqs)<br>search_orders(...)<br>ddmin(items, fails)<br>find_minimal(<br>&nbsp; replayer, events)<br>regression_test_source(...)</div></div>
+  </div>
+  <svg class="wires" data-wires='[
+    ["k-recorder","k-event","creates *",{"s":"l","e":"r","y":"a","dy":-30}],
+    ["k-event","k-kind","kind",{"s":"t","e":"t","out":14,"at":1}],
+    ["k-mw","k-recorder","uses",{"s":"l","e":"r","y":"a","dy":-30}],
+    ["k-replayer","k-req","replays *",{"s":"l","e":"r","y":"a","dy":-30}],
+    ["k-replayer","k-result","returns",{"s":"r","e":"l","y":"b","dy":-10}],
+    ["k-result","k-failure","checks",{"s":"r","e":"l","y":"a","dy":-10}],
+    ["k-repro","k-orderrep","0..1",{"s":"l","e":"r","y":"b","dy":-20}],
+    ["k-repro","k-dd","1",{"s":"r","e":"l","y":"b"}],
+    ["k-repro","k-req","minimal *",{"s":"t","e":"b","so":-70,"at":1}],
+    ["k-repro","k-failure","expected",{"s":"t","e":"b","so":70,"at":1}],
+    ["k-fns","k-repro","builds",{"s":"b","e":"b","out":22,"at":1}]
+  ]'></svg>
+</div>
+
+<!-- 6. Sequence diagram -->
+<div class="diagram seq" id="d-sequence">
+  <h2>Figure: Sequence diagram, "Start the investigation"</h2>
+  <svg id="seq" width="1100" height="640"></svg>
+</div>
+
+<!-- 7. Activity / flowchart -->
+<div class="diagram" id="d-activity">
+  <h2>Figure: Activity diagram of the investigation algorithm (find_minimal)</h2>
+  <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 34px 110px; width: 900px; margin: 0 auto;">
+    <div class="box ext" id="f0" style="border-radius:30px">Start: a session that ended in a crash</div><div></div>
+    <div class="box core" id="f1">Replay in recorded order</div><div></div>
+    <div class="box" id="f2" style="border-color: var(--orange)">Same crash?</div><div class="box core" id="f3">Search request orders<small>nearest first, ≤ max_orders</small></div>
+    <div class="box core" id="f5">Cut after the crashing request<small>pin it</small></div><div class="box" id="f3b" style="border-color: var(--orange)">Order found?</div>
+    <div class="box core" id="f6">ddmin on the remaining prefix<small>cached replays</small></div><div class="box out" id="f4" style="border-color: var(--red); background: var(--red-wash)">Not reproducible<small>report the attempts</small></div>
+    <div class="box core" id="f7">Verify: replay the minimal steps N times</div><div></div>
+    <div class="box out" id="f8">Save result · generate pytest test · show answer</div><div></div>
+  </div>
+  <svg class="wires" data-wires='[
+    ["f0","f1","",{"s":"b","e":"t"}],["f1","f2","",{"s":"b","e":"t"}],
+    ["f2","f5","yes",{"s":"b","e":"t"}],["f2","f3","no",{"s":"r","e":"l","y":"a"}],
+    ["f3","f3b","",{"s":"b","e":"t"}],["f3b","f5","yes",{"s":"l","e":"r","y":"a"}],["f3b","f4","no",{"s":"b","e":"t"}],
+    ["f5","f6","",{"s":"b","e":"t"}],["f6","f7","",{"s":"b","e":"t"}],["f7","f8","",{"s":"b","e":"t"}]
+  ]'></svg>
+</div>
+
+<!-- 8. Data design: recording file -->
+<div class="diagram" id="d-data">
+  <h2>Figure: Data design, recording file and saved investigation</h2>
+  <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 70px 90px; align-items: start;">
+    <div class="cls" id="e-file"><div class="n">recordings/&lt;name&gt;.jsonl</div><div class="a">one JSON object per line<br>append-only<br>sessions: seq restarts at 1</div></div>
+    <div class="cls" id="e-event"><div class="n">Event (line)</div><div class="a">seq (PK within session)<br>kind<br>name<br>trace_id (groups a request)<br>wall_time<br>mono_ns<br>payload {…}</div></div>
+    <div class="cls" id="e-saved"><div class="n">.ghostbug/&lt;file&gt;.&lt;n&gt;.json</div><div class="a">fingerprint (session hash)<br>analyzed_at, seconds<br>settings {verify_runs,<br>&nbsp; max_orders, …}<br>salt (bug switches)<br>result {ordering, ddmin,<br>&nbsp; minimal, …}</div></div>
+    <div class="cls" id="e-req"><div class="n">payload: request</div><div class="a">method, path, query<br>headers (redacted)<br>body, body_encoding</div></div>
+    <div class="cls" id="e-resp"><div class="n">payload: response</div><div class="a">status<br>duration_ms</div></div>
+    <div class="cls" id="e-exc"><div class="n">payload: exception</div><div class="a">type<br>message<br>traceback</div></div>
+  </div>
+  <svg class="wires" data-wires='[
+    ["e-file","e-event","1 .. *",{"s":"r","e":"l","y":"a"}],
+    ["e-saved","e-event","fingerprint",{"s":"l","e":"r","y":"a"}],
+    ["e-event","e-req","kind = request",{"s":"b","e":"t","so":-130,"at":1}],
+    ["e-event","e-resp","kind = response",{"s":"b","e":"t"}],
+    ["e-event","e-exc","kind = exception",{"s":"b","e":"t","so":130,"at":1}]
+  ]'></svg>
+</div>
+
+<script>
+/*
+ Wires: [from, to, label, opts]. Lines are drawn beneath the boxes and labels above them.
+ opts.s / opts.e   side the wire leaves / enters: l r t b (omitted: straight line between nearest edges)
+ opts.so / opts.eo shift along that side, px
+ opts.y = "a"|"b"  horizontal wire at the centre height of from/to (+ opts.dy); opts.x likewise for vertical wires (+ opts.dx)
+ opts.dm           shift of the middle segment, px;  opts.out  detour distance when both ends use the same side
+ opts.at           which segment carries the label;  opts.below  put a horizontal label under its line
+ opts.both         arrowheads at both ends
+*/
+const NS = "http://www.w3.org/2000/svg";
+const isRound = (el) => el.classList.contains("uc") || el.classList.contains("proc");
+const horiz = (s) => s === "l" || s === "r";
+
+function anchor(el, r, side, off, fixed) {
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, a = r.width / 2, b = r.height / 2;
+  if (horiz(side)) {
+    const y = fixed ?? cy + (off || 0);
+    let half = a;
+    if (isRound(el)) half = a * Math.sqrt(Math.max(0, 1 - ((y - cy) / b) ** 2));
+    return { x: side === "r" ? cx + half : cx - half, y };
+  }
+  const x = fixed ?? cx + (off || 0);
+  let half = b;
+  if (isRound(el)) half = b * Math.sqrt(Math.max(0, 1 - ((x - cx) / a) ** 2));
+  return { x, y: side === "b" ? cy + half : cy - half };
+}
+
+function nearest(el, r, toward) {
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const dx = toward.x - cx, dy = toward.y - cy;
+  if (isRound(el)) {
+    const s = 1 / Math.sqrt((dx / (r.width / 2)) ** 2 + (dy / (r.height / 2)) ** 2);
+    return { x: cx + dx * s, y: cy + dy * s };
+  }
+  const sx = dx === 0 ? Infinity : (r.width / 2) / Math.abs(dx);
+  const sy = dy === 0 ? Infinity : (r.height / 2) / Math.abs(dy);
+  const s = Math.min(sx, sy);
+  return { x: cx + dx * s, y: cy + dy * s };
+}
+
+function route(A, B, ra, rb, o) {
+  const ca = { x: ra.left + ra.width / 2, y: ra.top + ra.height / 2 };
+  const cb = { x: rb.left + rb.width / 2, y: rb.top + rb.height / 2 };
+  if (!o.s) return [nearest(A, ra, cb), nearest(B, rb, ca)];
+  let fy, fx;
+  if (o.y) fy = (o.y === "a" ? ca.y : cb.y) + (o.dy || 0);
+  if (o.x) fx = (o.x === "a" ? ca.x : cb.x) + (o.dx || 0);
+  const P = anchor(A, ra, o.s, o.so, horiz(o.s) ? fy : fx);
+  const Q = anchor(B, rb, o.e, o.eo, horiz(o.e) ? fy : fx);
+  if (o.straight) return [P, Q];
+  const dm = o.dm || 0, out = o.out ?? 24;
+  let pts;
+  if (horiz(o.s) && horiz(o.e)) {
+    const mx = o.s === o.e ? (o.s === "r" ? Math.max(P.x, Q.x) + out : Math.min(P.x, Q.x) - out) : (P.x + Q.x) / 2 + dm;
+    pts = [P, { x: mx, y: P.y }, { x: mx, y: Q.y }, Q];
+  } else if (!horiz(o.s) && !horiz(o.e)) {
+    const my = o.s === o.e ? (o.s === "b" ? Math.max(P.y, Q.y) + out : Math.min(P.y, Q.y) - out) : (P.y + Q.y) / 2 + dm;
+    pts = [P, { x: P.x, y: my }, { x: Q.x, y: my }, Q];
+  } else if (horiz(o.s)) pts = [P, { x: Q.x, y: P.y }, Q];
+  else pts = [P, { x: P.x, y: Q.y }, Q];
+  return pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 0.5);
+}
+
+document.querySelectorAll("svg.wires").forEach((svg) => {
+  const host = svg.parentElement.getBoundingClientRect();
+  const labels = document.createElementNS(NS, "svg");
+  labels.setAttribute("class", "labels");
+  svg.after(labels);
+  const id = "m" + Math.random().toString(36).slice(2);
+  svg.innerHTML = `<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2d6f72"/></marker></defs>`;
+  JSON.parse(svg.dataset.wires).forEach(([a, b, label, o = {}]) => {
+    const A = document.getElementById(a), B = document.getElementById(b);
+    const pts = route(A, B, A.getBoundingClientRect(), B.getBoundingClientRect(), o)
+      .map((p) => ({ x: p.x - host.left, y: p.y - host.top }));
+    const line = document.createElementNS(NS, "polyline");
+    line.setAttribute("points", pts.map((p) => `${p.x},${p.y}`).join(" "));
+    Object.entries({ fill: "none", stroke: "#2d6f72", "stroke-width": 1.8, "stroke-linejoin": "round" }).forEach(([k, v]) => line.setAttribute(k, v));
+    if (!svg.dataset.plain) {
+      line.setAttribute("marker-end", `url(#${id})`);
+      if (o.both) line.setAttribute("marker-start", `url(#${id})`);
+    }
+    svg.appendChild(line);
+    if (!label) return;
+    // label segment: the one asked for, else the longest
+    let k = o.at;
+    if (k === undefined) {
+      k = 0;
+      for (let i = 1; i < pts.length - 1; i++) if (Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y) > Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y)) k = i;
+    }
+    const p = pts[k], q = pts[k + 1];
+    const t = document.createElementNS(NS, "text");
+    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+    if (Math.abs(p.y - q.y) < 1) {        // horizontal: centred above (or below) the line
+      t.setAttribute("x", mx + (o.lx || 0)); t.setAttribute("y", my + (o.below ? 16 : -7) + (o.ly || 0));
+      t.setAttribute("text-anchor", "middle");
+    } else {                              // vertical: beside the line
+      t.setAttribute("x", mx + 8 + (o.lx || 0)); t.setAttribute("y", my + 4 + (o.ly || 0));
+      t.setAttribute("text-anchor", "start");
+    }
+    t.textContent = label;
+    labels.appendChild(t);
+  });
+});
+
+/* Sequence diagram */
+(function () {
+  const svg = document.getElementById("seq");
+  const P = ["Developer", "React page", "Dashboard server", "Replayer", "Ordering search", "ddmin", "Saved store"];
+  const X = P.map((_, i) => 70 + i * 160);
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (text) e.textContent = text; svg.appendChild(e); return e; };
+  el("defs", {}).innerHTML = '<marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#10282a"/></marker>';
+  P.forEach((p, i) => {
+    el("rect", { x: X[i] - 66, y: 10, width: 132, height: 36, rx: 6, fill: "#e3f4f3", stroke: "#2d6f72", "stroke-width": 2 });
+    el("text", { x: X[i], y: 33, "text-anchor": "middle", "font-weight": 600 }, p);
+    el("line", { x1: X[i], y1: 46, x2: X[i], y2: 630, stroke: "#7aa3a1", "stroke-dasharray": "5 5" });
+  });
+  const M = [
+    [0, 1, "clicks “Start the investigation”"],
+    [1, 2, "POST /analyze {settings}"],
+    [2, 3, "replay(requests in recorded order)"],
+    [3, 2, "no crash (bug hides)", true],
+    [2, 4, "search_orders(requests, expected)"],
+    [4, 3, "replay(candidate order) × k"],
+    [3, 4, "crash on order k", true],
+    [4, 2, "failing order + trigger pair", true],
+    [2, 5, "ddmin(prefix, test)"],
+    [5, 3, "replay(subset + pinned) × n"],
+    [5, 2, "1-minimal sequence", true],
+    [2, 3, "reproduce(minimal, runs = 20)"],
+    [3, 2, "20 / 20 crashed", true],
+    [2, 6, "save(result, settings, fingerprint)"],
+    [2, 1, "JSON result + regression test", true],
+    [1, 0, "steps, minimal steps, report", true],
+  ];
+  M.forEach(([a, b, label, back], k) => {
+    const y = 76 + k * 34;
+    el("line", { x1: X[a], y1: y, x2: X[b] + (b > a ? -2 : 2), y2: y, stroke: "#10282a", "stroke-width": 1.5, "marker-end": "url(#sa)", "stroke-dasharray": back ? "6 4" : "" });
+    const t = el("text", { x: (X[a] + X[b]) / 2, y: y - 6, "text-anchor": "middle" }, label);
+    t.setAttribute("style", "paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round");
+  });
+})();
+</script>
+</body>
+</html>
