@@ -11,8 +11,8 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 | 1. Event capture (recorder + FastAPI middleware) | done |
 | 2. Replay (in-process ASGI replay + reproduction rate + CLI) | done |
 | 3. Ordering search (happens-before + nearest-first search + trigger detection) | done |
-| 4. Minimization (delta debugging) | next |
-| 5. Web dashboard (React) | planned |
+| 4. Minimization (delta debugging + regression test output) | done |
+| 5. Web dashboard (React) | next |
 
 ## Setup (Windows, PowerShell)
 
@@ -118,3 +118,38 @@ requests = requests_from_events(load_events("recordings/run.jsonl"))
 replayer = Replayer(create_app, reset=reset_db)
 print(replayer.reproduce(requests, expected_failure(requests), runs=100))
 ```
+
+## Minimization: the full pipeline
+
+`ghostbug minimize` runs every step on one recording: replay in recorded order, ordering search if that does not fail, delta debugging, and a final reliability check. The busy-shop demo hides the race among six other shoppers:
+
+```powershell
+uvicorn examples.shop_app:app                          # terminal 1
+python -m examples.busy_client                         # terminal 2, then stop the server
+ghostbug minimize recordings/shop.jsonl --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --emit-test recordings/test_coupon_bug.py
+```
+
+```
+session: 272 events, 94 requests
+failure: AssertionError on POST /cart/ravi/checkout
+step 1 replay in recorded order: does not reproduce
+step 2 ordering search: failing order found after 5 tries (1 swap(s) from the recording)
+       trigger: #55 POST /cart/ravi/coupon runs before #54 POST /cart/ravi/remove
+step 3 delta debugging: 64 -> 4 requests in 43 replays (0.65 s)
+step 4 verify: reproduced in 20 of 20 runs (100%)
+minimal reproduction:
+  1. POST /cart/ravi/add  {"item":"bag"}
+  2. POST /cart/ravi/coupon  {"code":"SAVE50"}
+  3. POST /cart/ravi/remove  {"item":"bag"}
+  4. POST /cart/ravi/checkout
+cut 272 events (94 requests) to 4 requests (95.7% fewer requests)
+```
+
+How it works:
+
+- **Delta debugging** (`ddmin`, Zeller and Hildebrandt, 2002) replays smaller and smaller subsets of the requests, keeping any that still fail. The result is *1-minimal*: removing any one request makes the failure go away.
+- The failing request is pinned, so only the requests before it are searched, and every subset tried is cached.
+- Requests after the failing one are dropped first, because replay stops at the failure.
+- For flaky bugs, `--runs-per-test N --min-hits K` counts a subset as failing when K of N replays fail.
+- `--emit-test PATH` writes a pytest test that replays the minimal sequence. It fails while the bug is present and passes once it is fixed.
+

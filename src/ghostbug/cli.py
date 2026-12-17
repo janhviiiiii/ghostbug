@@ -2,6 +2,7 @@
 
     ghostbug replay recordings/shop.jsonl --app examples.shop_app:replay_app
     ghostbug orders recordings/shop.jsonl --app examples.shop_app:replay_app
+    ghostbug minimize recordings/shop.jsonl --app examples.shop_app:replay_app --emit-test tests/test_bug.py
 """
 
 from __future__ import annotations
@@ -10,14 +11,16 @@ import argparse
 import importlib
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
+from ghostbug.minimize import NotReproducible, find_minimal, regression_test_source
 from ghostbug.ordering import STRATEGIES, search_orders
 from ghostbug.recorder import load_events, split_sessions
 from ghostbug.replay import Replayer, expected_failure, requests_from_events
 
 
-def _import(target: str) -> Any:
+def import_target(target: str) -> Any:
     """Resolve ``package.module:attr.sub`` to an object."""
     module_name, _, attr_path = target.partition(":")
     if not attr_path:
@@ -49,8 +52,8 @@ def _load_session(args: argparse.Namespace) -> list | None:
 
 
 def _replayer(args: argparse.Namespace) -> Replayer:
-    reset = _import(args.reset) if args.reset else None
-    return Replayer(_import(args.app), reset=reset)
+    reset = import_target(args.reset) if args.reset else None
+    return Replayer(import_target(args.app), reset=reset)
 
 
 def _replay(args: argparse.Namespace) -> int:
@@ -109,6 +112,37 @@ def _orders(args: argparse.Namespace) -> int:
     return 0 if report.failing else 1
 
 
+def _minimize(args: argparse.Namespace) -> int:
+    events = _load_session(args)
+    if events is None:
+        return 2
+    try:
+        repro = find_minimal(
+            _replayer(args),
+            events,
+            runs_per_test=args.runs_per_test,
+            min_hits=args.min_hits,
+            max_orders=args.max_orders,
+            verify_runs=args.verify_runs,
+        )
+    except ValueError as exc:
+        print(exc)
+        return 2
+    except NotReproducible as exc:
+        print(f"could not reproduce: {exc}")
+        return 1
+    print(repro.summary())
+    if args.emit_test:
+        path = Path(args.emit_test)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            regression_test_source(repro, args.app, args.reset, source=Path(args.recording).name),
+            encoding="utf-8",
+        )
+        print(f"regression test written to {path}")
+    return 0
+
+
 def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("recording", help="a .jsonl file written by the Recorder")
     p.add_argument("--app", required=True,
@@ -138,6 +172,19 @@ def main(argv: list[str] | None = None) -> int:
                     help="ignore recorded timing and treat every request as concurrent")
     op.add_argument("--seed", type=int, default=0, help="seed for --strategy random")
     op.set_defaults(func=_orders)
+
+    mp = sub.add_parser("minimize", help="shrink the recording to the fewest requests that still fail")
+    _common(mp)
+    mp.add_argument("--max-orders", type=int, default=100,
+                    help="most orders to try if the recorded order does not fail (default 100)")
+    mp.add_argument("--runs-per-test", type=int, default=1,
+                    help="replays per candidate, for flaky bugs (default 1)")
+    mp.add_argument("--min-hits", type=int, default=1,
+                    help="failing replays needed to count a candidate as failing (default 1)")
+    mp.add_argument("--verify-runs", type=int, default=20,
+                    help="replays of the minimal sequence to measure reliability (default 20)")
+    mp.add_argument("--emit-test", metavar="PATH", help="write a pytest regression test for the minimal sequence")
+    mp.set_defaults(func=_minimize)
 
     args = parser.parse_args(argv)
     return args.func(args)
