@@ -1,4 +1,8 @@
-"""Command line: ``python -m ghostbug replay recordings/shop.jsonl --app examples.shop_app:create_app``."""
+"""Command line.
+
+    ghostbug replay recordings/shop.jsonl --app examples.shop_app:replay_app
+    ghostbug orders recordings/shop.jsonl --app examples.shop_app:replay_app
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ import os
 import sys
 from typing import Any
 
+from ghostbug.ordering import STRATEGIES, search_orders
 from ghostbug.recorder import load_events, split_sessions
 from ghostbug.replay import Replayer, expected_failure, requests_from_events
 
@@ -29,29 +34,39 @@ def _import(target: str) -> Any:
     return obj
 
 
-def _replay(args: argparse.Namespace) -> int:
+def _load_session(args: argparse.Namespace) -> list | None:
     sessions = split_sessions(load_events(args.recording))
     if not sessions:
         print("recording is empty")
-        return 2
+        return None
     try:
         events = sessions[args.session]
     except IndexError:
         print(f"no session {args.session}: the recording has {len(sessions)}")
-        return 2
+        return None
+    print(f"session {args.session % len(sessions) + 1} of {len(sessions)}")
+    return events
 
+
+def _replayer(args: argparse.Namespace) -> Replayer:
+    reset = _import(args.reset) if args.reset else None
+    return Replayer(_import(args.app), reset=reset)
+
+
+def _replay(args: argparse.Namespace) -> int:
+    events = _load_session(args)
+    if events is None:
+        return 2
     requests = requests_from_events(events)
     expected = expected_failure(requests)
-    print(f"session {args.session % len(sessions) + 1} of {len(sessions)}: {len(requests)} requests")
+    print(f"{len(requests)} requests")
     if expected is None:
         print("no failure in this session; replaying once to compare statuses")
     else:
         what = expected.exception_type or f"HTTP {expected.status}"
         print(f"looking for: {what} on {expected.request_name}")
 
-    factory = _import(args.app)
-    reset = _import(args.reset) if args.reset else None
-    replayer = Replayer(factory, reset=reset)
+    replayer = _replayer(args)
 
     if expected is None:
         result = replayer.replay(requests, None, stop_on_failure=False)
@@ -69,20 +84,60 @@ def _replay(args: argparse.Namespace) -> int:
     return 0 if report.reproduced else 1
 
 
+def _orders(args: argparse.Namespace) -> int:
+    events = _load_session(args)
+    if events is None:
+        return 2
+    requests = requests_from_events(events)
+    expected = expected_failure(requests)
+    if expected is None:
+        print("no failure in this session: nothing to search for")
+        return 2
+    what = expected.exception_type or f"HTTP {expected.status}"
+    print(f"looking for: {what} on {expected.request_name}")
+    report = search_orders(
+        _replayer(args),
+        requests,
+        expected,
+        strategy=args.strategy,
+        max_orders=args.max_orders,
+        runs_per_order=args.runs,
+        respect_timing=not args.all_orders,
+        seed=args.seed,
+    )
+    print(report.summary())
+    return 0 if report.failing else 1
+
+
+def _common(p: argparse.ArgumentParser) -> None:
+    p.add_argument("recording", help="a .jsonl file written by the Recorder")
+    p.add_argument("--app", required=True,
+                   help="module:factory that builds the app, e.g. examples.shop_app:replay_app")
+    p.add_argument("--reset", help="module:callable run before each replay, e.g. examples.shop_app:carts.clear")
+    p.add_argument("--session", type=int, default=-1,
+                   help="which app session in the file to use; -1 (default) is the latest")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ghostbug")
     sub = parser.add_subparsers(dest="command", required=True)
 
     rp = sub.add_parser("replay", help="replay a recording and measure how often the failure comes back")
-    rp.add_argument("recording", help="a .jsonl file written by the Recorder")
-    rp.add_argument("--app", required=True,
-                    help="module:factory that builds the app, e.g. examples.shop_app:create_app")
-    rp.add_argument("--reset", help="module:callable run before each replay, e.g. examples.shop_app:carts.clear")
+    _common(rp)
     rp.add_argument("--runs", type=int, default=10, help="replays to run (default 10)")
-    rp.add_argument("--session", type=int, default=-1,
-                    help="which app session in the file to replay; -1 (default) is the latest")
     rp.add_argument("-v", "--verbose", action="store_true", help="print each step of the first run")
     rp.set_defaults(func=_replay)
+
+    op = sub.add_parser("orders", help="search the possible orders of concurrent requests for the failing one")
+    _common(op)
+    op.add_argument("--strategy", choices=STRATEGIES, default="nearest",
+                    help="nearest: closest to the recording first (default); random: seeded sampling")
+    op.add_argument("--max-orders", type=int, default=100, help="most orders to try (default 100)")
+    op.add_argument("--runs", type=int, default=1, help="replays per order (default 1)")
+    op.add_argument("--all-orders", action="store_true",
+                    help="ignore recorded timing and treat every request as concurrent")
+    op.add_argument("--seed", type=int, default=0, help="seed for --strategy random")
+    op.set_defaults(func=_orders)
 
     args = parser.parse_args(argv)
     return args.func(args)

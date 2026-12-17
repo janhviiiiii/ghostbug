@@ -61,7 +61,9 @@ class Recorder:
                 name=name,
                 trace_id=trace_id or _current_trace.get() or "-",
                 wall_time=time.time(),
-                mono_ns=time.monotonic_ns(),
+                # perf_counter, not monotonic: on Windows monotonic ticks only
+                # every ~15 ms, which makes quick requests look simultaneous.
+                mono_ns=time.perf_counter_ns(),
                 payload=payload or {},
             )
             self._buffer.append(event)

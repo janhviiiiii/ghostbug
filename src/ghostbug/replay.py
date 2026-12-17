@@ -52,6 +52,11 @@ class RecordedRequest:
     body_truncated: bool = False
     recorded_status: int | None = None
     recorded_exception: str | None = None
+    # Monotonic clock readings when the request arrived and when it was
+    # answered. Two requests whose spans overlap ran concurrently, so the
+    # server could have applied them in either order.
+    start_ns: int | None = None
+    end_ns: int | None = None
 
     @property
     def name(self) -> str:
@@ -160,9 +165,11 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
     events = list(events)
     status_by_trace: dict[str, int] = {}
     exception_by_trace: dict[str, str] = {}
+    end_by_trace: dict[str, int] = {}
     for e in events:
         if e.kind is EventKind.RESPONSE:
             status_by_trace[e.trace_id] = e.payload.get("status")
+            end_by_trace[e.trace_id] = e.mono_ns
         elif e.kind is EventKind.EXCEPTION:
             exception_by_trace.setdefault(e.trace_id, e.payload.get("type"))
 
@@ -188,6 +195,8 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
                 body_truncated=bool(p.get("body_truncated")),
                 recorded_status=status_by_trace.get(e.trace_id),
                 recorded_exception=exception_by_trace.get(e.trace_id),
+                start_ns=e.mono_ns,
+                end_ns=end_by_trace.get(e.trace_id),
             )
         )
     return requests

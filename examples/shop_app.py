@@ -7,10 +7,19 @@ total, the total goes negative, and checkout crashes with a 500.
 It only happens for one specific order of actions (add, coupon, remove,
 checkout), which is exactly the kind of bug GhostBug should find and shrink.
 
-Run it:  uvicorn examples.shop_app:app --reload
+Removing an item waits on a (simulated) inventory service before it changes
+the cart. So if a remove and a coupon are sent at almost the same time, the
+coupon can finish first even though the remove arrived first: the order the
+server saw is not the order that mattered. Module 3 (ordering search) exists
+for exactly this.
+
+Run it:  uvicorn examples.shop_app:app
+Race:    python -m examples.race_client   (while the server is running)
 """
 
 from __future__ import annotations
+
+import asyncio
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -20,6 +29,7 @@ from ghostbug.integrations.fastapi import GhostBugMiddleware
 
 PRICES = {"pen": 20, "notebook": 60, "bag": 500}
 COUPONS = {"SAVE50": 0.5}
+INVENTORY_LATENCY = 0.5  # seconds the simulated inventory service takes
 
 carts: dict[str, dict] = {}
 
@@ -55,7 +65,8 @@ def create_app(recorder: Recorder | None = None) -> FastAPI:
         return {"subtotal": subtotal(cart)}
 
     @app.post("/cart/{user}/remove")
-    def remove(user: str, body: Item):
+    async def remove(user: str, body: Item):
+        await asyncio.sleep(INVENTORY_LATENCY)  # release stock first
         cart = cart_for(user)
         left = cart["items"].get(body.item, 0) - body.qty
         if left > 0:
@@ -90,6 +101,16 @@ def create_app(recorder: Recorder | None = None) -> FastAPI:
         return {"ok": True}
 
     return app
+
+
+def replay_app(recorder: Recorder | None = None) -> FastAPI:
+    """The app as GhostBug should replay it: the inventory service is stubbed out.
+
+    Replays run requests one at a time, so the delay adds nothing but time.
+    """
+    global INVENTORY_LATENCY
+    INVENTORY_LATENCY = 0.0
+    return create_app(recorder or Recorder())
 
 
 app = create_app()
