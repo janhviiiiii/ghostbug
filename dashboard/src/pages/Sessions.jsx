@@ -44,6 +44,7 @@ export default function Sessions({ recordings, info, refresh }) {
 
   const all = (recordings ?? []).flatMap((r) => r.sessions);
   const crashed = all.filter((s) => s.failure).length;
+  const biggest = Math.max(1, ...all.map((s) => s.requests));
 
   async function upload(file) {
     if (!file) return;
@@ -166,7 +167,7 @@ export default function Sessions({ recordings, info, refresh }) {
                   <div><b className="display">{count(s.requests)}</b><span>requests</span></div>
                   <div><b className="display">{count(s.events)}</b><span>events</span></div>
                 </div>
-                <Meter value={s.requests} max={Math.max(...all.map((x) => x.requests), 1)} />
+                <Meter value={s.requests} max={biggest} />
                 <div className="session-where mono small">{s.failure ? s.failure.request_name : "every request answered"}</div>
                 <div className="muted small">{when(s.started_at)}</div>
                 <div className="row session-actions">

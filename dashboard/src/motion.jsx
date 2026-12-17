@@ -5,6 +5,26 @@ export const reducedMotion = () =>
   typeof window !== "undefined" &&
   (window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.hasAttribute("data-still"));
 
+/* One IntersectionObserver per option set, shared by every element that uses it
+   (a page can have a hundred Reveal/CountUp elements; one observer each would be wasteful). */
+const pools = new Map();
+function observe(el, options, onEntry) {
+  const key = `${options.threshold}|${options.rootMargin}`;
+  let pool = pools.get(key);
+  if (!pool) {
+    const handlers = new Map();
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => handlers.get(e.target)?.(e)), options);
+    pool = { io, handlers };
+    pools.set(key, pool);
+  }
+  pool.handlers.set(el, onEntry);
+  pool.io.observe(el);
+  return () => {
+    pool.handlers.delete(el);
+    pool.io.unobserve(el);
+  };
+}
+
 /** [ref, inView]: true once the element scrolls into view (or every time, with once=false). */
 export function useInView({ threshold = 0.15, rootMargin = "0px", once = true } = {}) {
   const ref = useRef(null);
@@ -13,19 +33,61 @@ export function useInView({ threshold = 0.15, rootMargin = "0px", once = true } 
     const el = ref.current;
     if (!el) return;
     if (reducedMotion()) return setInView(true); // no motion: show everything in its final state
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setInView(true);
-          if (once) io.disconnect();
-        } else if (!once) setInView(false);
-      },
-      { threshold, rootMargin }
-    );
-    io.observe(el);
-    return () => io.disconnect();
+    const stop = observe(el, { threshold, rootMargin }, (entry) => {
+      if (entry.isIntersecting) {
+        setInView(true);
+        if (once) stop();
+      } else if (!once) setInView(false);
+    });
+    return stop;
   }, [threshold, rootMargin, once]);
   return [ref, inView];
+}
+
+/* One scroll listener for the whole page, run at most once per animation frame.
+   Subscribers get { y, max, progress, dy } and update the DOM directly, without re-rendering React. */
+const scrollSubs = new Set();
+let scrollFrame = 0;
+let lastY = 0;
+let resizeWatch = null;
+function readScroll() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const y = window.scrollY;
+  const state = { y, max, progress: max > 0 ? Math.min(1, Math.max(0, y / max)) : 0, dy: y - lastY };
+  lastY = y;
+  return state;
+}
+function flushScroll() {
+  scrollFrame = 0;
+  const state = readScroll();
+  scrollSubs.forEach((f) => f(state));
+}
+function scheduleScroll() {
+  if (!scrollFrame) scrollFrame = requestAnimationFrame(flushScroll);
+}
+
+export function useScrollFrame(callback) {
+  const cb = useRef(callback);
+  cb.current = callback;
+  useEffect(() => {
+    const f = (state) => cb.current(state);
+    if (!scrollSubs.size) {
+      window.addEventListener("scroll", scheduleScroll, { passive: true });
+      window.addEventListener("resize", scheduleScroll);
+      resizeWatch = new ResizeObserver(scheduleScroll); // page height changes (new page, data loaded)
+      resizeWatch.observe(document.body);
+    }
+    scrollSubs.add(f);
+    f(readScroll());
+    return () => {
+      scrollSubs.delete(f);
+      if (!scrollSubs.size) {
+        window.removeEventListener("scroll", scheduleScroll);
+        window.removeEventListener("resize", scheduleScroll);
+        resizeWatch?.disconnect();
+      }
+    };
+  }, []);
 }
 
 /** Fades and slides its children in when they scroll into view. */
@@ -118,7 +180,12 @@ export function usePointerEffects() {
   useEffect(() => {
     if (reducedMotion()) return;
     let tilted = null;
-    const onMove = (e) => {
+    let frame = 0;
+    let last = null;
+    // Layout reads happen once per frame at most, however fast the pointer moves.
+    const apply = () => {
+      frame = 0;
+      const e = last;
       const spot = e.target.closest?.(".spot");
       if (spot) {
         const r = spot.getBoundingClientRect();
@@ -135,6 +202,10 @@ export function usePointerEffects() {
       }
       tilted = tilt;
     };
+    const onMove = (e) => {
+      last = e;
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
     const onLeave = () => {
       if (tilted) tilted.style.transform = "";
       tilted = null;
@@ -142,6 +213,7 @@ export function usePointerEffects() {
     window.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("pointerleave", onLeave);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
     };

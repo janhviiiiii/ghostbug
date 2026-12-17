@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { Ghost } from "./Ghost.jsx";
 import { Link, latestSession, sessionPath } from "../router.jsx";
+import { useScrollFrame } from "../motion.jsx";
 
 export const PAGES = [
   { to: "/", label: "Home", match: (p) => p === "/" },
@@ -12,19 +13,13 @@ export const PAGES = [
 ];
 
 export default function Nav({ path, recordings, onRefresh }) {
-  const [progress, setProgress] = useState(0);
+  const bar = useRef(null);
   const [spinning, setSpinning] = useState(false);
 
-  // Reading progress bar.
-  useEffect(() => {
-    const onScroll = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(max > 0 ? window.scrollY / max : 0);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [path]);
+  // Reading progress bar, updated in place once per frame.
+  useScrollFrame(({ progress }) => {
+    if (bar.current) bar.current.style.transform = `scaleX(${progress})`;
+  });
 
   const refresh = async () => {
     setSpinning(true);
@@ -53,7 +48,7 @@ export default function Nav({ path, recordings, onRefresh }) {
           <span className={spinning ? "spin-once" : ""}>↻</span> Refresh
         </button>
       </div>
-      <div className="nav-progress" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
+      <div ref={bar} className="nav-progress" style={{ transform: "scaleX(0)" }} aria-hidden="true" />
     </header>
   );
 }

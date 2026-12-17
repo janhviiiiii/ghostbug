@@ -1,24 +1,35 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { reducedMotion } from "../motion.jsx";
 
 /** The GhostBug mark: a ghost with a bug's antennae. With `watch`, its eyes follow the cursor. */
 export function Ghost({ size = 24, className = "", watch = false }) {
   const ref = useRef(null);
-  const [look, setLook] = useState({ x: 0, y: 0 });
+  const pupils = useRef(null);
 
   useEffect(() => {
     if (!watch || reducedMotion()) return;
-    const onMove = (e) => {
+    let frame = 0;
+    let last = null;
+    // Move the pupils straight in the DOM, once per frame: no React re-render per mouse move.
+    const apply = () => {
+      frame = 0;
       const r = ref.current?.getBoundingClientRect();
-      if (!r) return;
-      const dx = e.clientX - (r.left + r.width / 2);
-      const dy = e.clientY - (r.top + r.height * 0.45);
+      if (!r || !pupils.current) return;
+      const dx = last.clientX - (r.left + r.width / 2);
+      const dy = last.clientY - (r.top + r.height * 0.45);
       const d = Math.hypot(dx, dy) || 1;
       const reach = Math.min(d / 120, 1) * 2.6;
-      setLook({ x: (dx / d) * reach, y: (dy / d) * reach });
+      pupils.current.style.transform = `translate(${(dx / d) * reach}px, ${(dy / d) * reach}px)`;
+    };
+    const onMove = (e) => {
+      last = e;
+      if (!frame) frame = requestAnimationFrame(apply);
     };
     window.addEventListener("pointermove", onMove, { passive: true });
-    return () => window.removeEventListener("pointermove", onMove);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+    };
   }, [watch]);
 
   return (
@@ -32,7 +43,7 @@ export function Ghost({ size = 24, className = "", watch = false }) {
       />
       <circle cx="24.5" cy="29" r="5.2" fill="var(--bg)" />
       <circle cx="39.5" cy="29" r="5.2" fill="var(--bg)" />
-      <g style={{ transform: `translate(${look.x}px, ${look.y}px)`, transition: "transform 0.12s ease-out" }}>
+      <g ref={pupils} style={{ transition: "transform 0.12s ease-out" }}>
         <circle cx="25.5" cy="28" r="1.8" fill="var(--accent)" />
         <circle cx="40.5" cy="28" r="1.8" fill="var(--accent)" />
       </g>

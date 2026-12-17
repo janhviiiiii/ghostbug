@@ -195,6 +195,19 @@ def create_dashboard_app(
     root.mkdir(parents=True, exist_ok=True)
     api.state.recordings_dir = root  # plugins write their recordings here
     cache: dict[tuple[str, int, float, str], dict[str, Any]] = {}
+    # Parsed sessions and their summaries, per file version (mtime + size): a file is parsed
+    # once, not on every page load. Appending to it (a new session) changes the version.
+    parsed: dict[str, tuple[tuple[int, int], list[list[Event]], list[dict[str, Any]]]] = {}
+
+    def load(path: Path) -> tuple[list[list[Event]], list[dict[str, Any]]]:
+        st = path.stat()
+        version = (st.st_mtime_ns, st.st_size)
+        hit = parsed.get(path.name)
+        if hit is None or hit[0] != version:
+            sessions = split_sessions(load_events(path))
+            hit = (version, sessions, [{"index": i, **session_summary(x)} for i, x in enumerate(sessions)])
+            parsed[path.name] = hit
+        return hit[1], hit[2]
 
     def recording(name: str) -> Path:
         # Only files that are directly in the folder: no "../" tricks.
@@ -204,7 +217,7 @@ def create_dashboard_app(
         return path
 
     def session(name: str, n: int) -> list[Event]:
-        sessions = split_sessions(load_events(recording(name)))
+        sessions, _ = load(recording(name))
         if not 0 <= n < len(sessions):
             raise HTTPException(404, f"{name} has {len(sessions)} session(s), not {n + 1}")
         return sessions[n]
@@ -224,12 +237,8 @@ def create_dashboard_app(
     def list_recordings() -> list[dict[str, Any]]:
         out = []
         for path in sorted(root.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True):
-            sessions = split_sessions(load_events(path))
-            out.append({
-                "file": path.name,
-                "modified": path.stat().st_mtime,
-                "sessions": [{"index": i, **session_summary(s)} for i, s in enumerate(sessions)],
-            })
+            _, summaries = load(path)
+            out.append({"file": path.name, "modified": path.stat().st_mtime, "sessions": summaries})
         return out
 
     @api.put("/api/recordings/{name}")
@@ -256,6 +265,7 @@ def create_dashboard_app(
             path.unlink()
         for key in [k for k in cache if k[0] == name]:
             del cache[key]
+        parsed.pop(name, None)
         return {"deleted": name}
 
     @api.get("/api/recordings/{name}/sessions/{n}")

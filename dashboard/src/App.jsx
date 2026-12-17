@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 import Nav from "./components/Nav.jsx";
 import Home from "./pages/Home.jsx";
-import Sessions from "./pages/Sessions.jsx";
-import Investigate from "./pages/Investigate.jsx";
-import Lab from "./pages/Lab.jsx";
-import Benchmark from "./pages/Benchmark.jsx";
-import Docs from "./pages/Docs.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import ScrollBug from "./components/ScrollBug.jsx";
 import { Link, useRoute } from "./router.jsx";
 import { usePointerEffects } from "./motion.jsx";
+
+// Home loads with the app; every other page is downloaded the first time it is opened.
+const Sessions = lazy(() => import("./pages/Sessions.jsx"));
+const Investigate = lazy(() => import("./pages/Investigate.jsx"));
+const Lab = lazy(() => import("./pages/Lab.jsx"));
+const Benchmark = lazy(() => import("./pages/Benchmark.jsx"));
+const Docs = lazy(() => import("./pages/Docs.jsx"));
 
 /** Which page a URL shows. */
 function pageFor(path, search, shared) {
@@ -70,7 +73,9 @@ export default function App() {
       )}
       <div key={path} className="page">
         <div className="page-scan" aria-hidden="true" />
-        {pageFor(path, search, shared)}
+        <Suspense fallback={<div className="wrap loading mono">Loading…</div>}>
+          {pageFor(path, search, shared)}
+        </Suspense>
       </div>
       <footer className="footer wrap">
         <span className="mono">GHOSTBUG · capture · replay · reorder · shrink · verify</span>
@@ -83,6 +88,7 @@ export default function App() {
         </nav>
         <button className="btn-link mono" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>Back to top ↑</button>
       </footer>
+      <ScrollBug />
     </>
   );
 }
