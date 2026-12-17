@@ -13,17 +13,19 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 | 3. Ordering search (happens-before + nearest-first search + trigger detection) | done |
 | 4. Minimization (delta debugging + regression test output) | done |
 | 5. Web dashboard (React + FastAPI) | done |
+| 6. Bug Lab, benchmark, upload, multi-page UI | done |
 
 ## Run the demo (one step)
 
 **Double-click `run-demo.bat`** in the project folder.
 
 It records the demo shop's crash, starts the dashboard and opens http://127.0.0.1:8001 in your browser.
-Press **Start the investigation** on the page. Keep the black window open while you use the dashboard;
+The home page explains the project; **Open the latest crash** and press **Start the investigation**,
+or go to the **Bug Lab** to write your own scenario. Keep the black window open while you use the dashboard;
 close it (or press Ctrl+C) to stop.
 
 From a terminal instead: `.\.venv\Scripts\python -m examples.demo`. Run it again for a fresh
-recording; it shows up as a new session in the menu at the top of the page after **Refresh**.
+recording; it shows up as a new session on the Sessions page after **Refresh**.
 
 ## Setup (Windows, PowerShell)
 
@@ -166,14 +168,23 @@ How it works:
 
 ## Dashboard
 
-`ghostbug dashboard` serves a web page over a folder of recordings (default `recordings/`, port 8001):
+`ghostbug dashboard` serves a web page over a folder of recordings (default `recordings/`, port 8001).
+It has six pages:
 
-- **Sidebar:** every recording file and its sessions, with failed sessions marked.
-- **Summary:** events, requests, overlapping request pairs and the failure, with its message and traceback.
-- **Find minimal reproduction:** runs the full pipeline (replay, ordering search, delta debugging, verification) and shows each step, the trigger pair, the minimal requests and a regression test to copy or download.
-- **Request timeline:** each request as a bar on a time axis, coloured by status (with icon and label). Filter by all, overlapping, errors or the minimal reproduction, or search by path. Click a row to see its body, headers and the events recorded inside it.
+| Page | URL | What it does |
+|---|---|---|
+| Home | `/` | The problem, an interactive pipeline (click a stage: what it does, input, output, file), live totals, a guide to the pages. |
+| Sessions | `/sessions` | Every recording and session; filter, search, sort; upload a `.jsonl` recording (checked line by line); delete one. |
+| Investigate | `/sessions/<file>/<n>` | One session as a story: overview radar, the crash, the live investigation (replay → reorder → shrink → verify), the minimal steps with a pytest test, and a timeline of every request. `?analyze=1` starts it on open. |
+| Bug Lab | `/lab` | Dynamic input: build a shopping scenario step by step (shopper, action, item, quantity, "same time as previous"), add background traffic, switch the shop's two bugs on or off, run it, then investigate the recording. |
+| Benchmark | `/benchmark` | Runs a suite of 8 scenarios end to end; live table, recorded-vs-minimal chart, pass rate, reduction, reliability; CSV export. `?run=1` starts it on open. |
+| Docs | `/docs` | Architecture, data flow, the algorithm, code map, recording format, REST API, commands, glossary. |
 
-Without `--app`, the dashboard only browses recordings. Python serves the JSON API under `/api` (documented at `/api/docs`) and the built page.
+The Bug Lab and Benchmark come from a plugin for the demo shop, `examples/lab.py`, added with `--lab examples.lab`
+(the demo launcher does this). The shop has two planted bugs: a frozen coupon discount (`AssertionError`,
+timing-dependent) and a quantity update on a missing item (`KeyError`).
+
+Without `--app`, the dashboard only browses recordings; without `--lab` there is no Bug Lab or Benchmark. Python serves the JSON API under `/api` (documented at `/api/docs`) and the built page.
 
 The page is React, built with Vite into `src/ghostbug/dashboard/static`, so installing the package needs no Node. To work on the page:
 

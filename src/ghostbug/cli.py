@@ -27,8 +27,7 @@ def import_target(target: str) -> Any:
     if not attr_path:
         raise SystemExit(f"expected module:attribute, got {target!r}")
     # Like uvicorn: let the user's own modules be found from where they run us.
-    if os.getcwd() not in sys.path:
-        sys.path.insert(0, os.getcwd())
+    _add_cwd()
     try:
         obj: Any = importlib.import_module(module_name)
     except ModuleNotFoundError as exc:
@@ -36,6 +35,11 @@ def import_target(target: str) -> Any:
     for part in attr_path.split("."):
         obj = getattr(obj, part)
     return obj
+
+
+def _add_cwd() -> None:
+    if os.getcwd() not in sys.path:
+        sys.path.insert(0, os.getcwd())
 
 
 def _load_session(args: argparse.Namespace) -> list | None:
@@ -152,6 +156,16 @@ def _dashboard(args: argparse.Namespace) -> int:
     except ImportError:
         print('the dashboard needs fastapi and uvicorn: pip install "ghostbug[dashboard]"')
         return 2
+    _add_cwd()
+    routers, salt = [], None
+    for name in args.lab or []:
+        try:
+            plugin = importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            print(f"cannot import plugin {name!r}: {exc}")
+            return 2
+        routers.append(plugin.router)
+        salt = getattr(plugin, "cache_salt", salt)
     app = create_dashboard_app(
         args.dir,
         app_factory=import_target(args.app) if args.app else None,
@@ -159,6 +173,8 @@ def _dashboard(args: argparse.Namespace) -> int:
         app_target=args.app,
         reset_target=args.reset,
         verify_runs=args.verify_runs,
+        routers=routers,
+        cache_salt=salt,
     )
     if not (STATIC / "index.html").is_file():
         print("note: the web page is not built; only the API is served (cd dashboard; npm run build)")
@@ -221,6 +237,8 @@ def main(argv: list[str] | None = None) -> int:
     dp.add_argument("--port", type=int, default=8001)
     dp.add_argument("--verify-runs", type=int, default=20,
                     help="replays of the minimal sequence to measure reliability (default 20)")
+    dp.add_argument("--lab", action="append", metavar="MODULE",
+                    help="a module with a FastAPI `router` to add, e.g. examples.lab (the demo's Bug Lab)")
     dp.set_defaults(func=_dashboard)
 
     args = parser.parse_args(argv)

@@ -8,15 +8,21 @@ Routes:
     GET  /api/recordings/{file}/sessions/{n}     requests, timings, failure, concurrency
     POST /api/recordings/{file}/sessions/{n}/analyze
                                                  run the full pipeline (needs --app)
+    PUT  /api/recordings/{file}                  upload a recording (the request body is the .jsonl text)
+    DELETE /api/recordings/{file}                delete a recording
+
+Plugins (``routers``) can add more routes, such as the demo shop's Bug Lab.
 """
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -27,6 +33,27 @@ from ghostbug.recorder import load_events, split_sessions
 from ghostbug.replay import RecordedRequest, Replayer, expected_failure, requests_from_events
 
 STATIC = Path(__file__).parent / "static"
+NAME = re.compile(r"^[\w.-]{1,80}\.jsonl$")
+MAX_UPLOAD = 20 * 1024 * 1024
+
+# Replays share the target app's global state, so only one may run at a time.
+# Plugins that drive the same app (the Bug Lab) take this lock too.
+replay_lock = threading.Lock()
+
+
+def parse_recording(text: str) -> list[Event]:
+    """Check uploaded text line by line; raise ValueError naming the first bad line."""
+    events = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            events.append(Event.from_dict(json.loads(line)))
+        except Exception as exc:
+            raise ValueError(f"line {number} is not a GhostBug event: {exc}") from exc
+    if not events:
+        raise ValueError("the file has no events")
+    return events
 
 
 def _body_text(r: RecordedRequest) -> str:
@@ -159,12 +186,15 @@ def create_dashboard_app(
     app_target: str | None = None,
     reset_target: str | None = None,
     verify_runs: int = 20,
+    routers: list[APIRouter] | None = None,
+    cache_salt: Callable[[], str] | None = None,
 ) -> FastAPI:
     """Build the dashboard. Without ``app_factory`` it only browses recordings."""
     root = Path(recordings_dir)
     api = FastAPI(title="GhostBug dashboard", docs_url="/api/docs", openapi_url="/api/openapi.json")
-    lock = threading.Lock()  # replays share the target app's global state
-    cache: dict[tuple[str, int, float], dict[str, Any]] = {}
+    root.mkdir(parents=True, exist_ok=True)
+    api.state.recordings_dir = root  # plugins write their recordings here
+    cache: dict[tuple[str, int, float, str], dict[str, Any]] = {}
 
     def recording(name: str) -> Path:
         # Only files that are directly in the folder: no "../" tricks.
@@ -186,6 +216,8 @@ def create_dashboard_app(
             "can_analyze": app_factory is not None,
             "app": app_target,
             "reset": reset_target,
+            "verify_runs": verify_runs,
+            "plugins": [r.prefix for r in routers or []],
         }
 
     @api.get("/api/recordings")
@@ -200,6 +232,32 @@ def create_dashboard_app(
             })
         return out
 
+    @api.put("/api/recordings/{name}")
+    async def upload(name: str, request: Request) -> dict[str, Any]:
+        if not NAME.match(name):
+            raise HTTPException(422, "name it like my-recording.jsonl (letters, digits, . _ -)")
+        path = root / name
+        if path.exists():
+            raise HTTPException(409, f"{name} already exists")
+        body = await request.body()
+        if len(body) > MAX_UPLOAD:
+            raise HTTPException(413, "recordings over 20 MB are not accepted")
+        try:
+            events = parse_recording(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        path.write_bytes(body)
+        return {"file": name, "events": len(events), "sessions": len(split_sessions(events))}
+
+    @api.delete("/api/recordings/{name}")
+    def delete(name: str) -> dict[str, Any]:
+        path = recording(name)
+        with replay_lock:
+            path.unlink()
+        for key in [k for k in cache if k[0] == name]:
+            del cache[key]
+        return {"deleted": name}
+
     @api.get("/api/recordings/{name}/sessions/{n}")
     def get_session(name: str, n: int) -> dict[str, Any]:
         return {"file": name, "index": n, **session_detail(session(name, n))}
@@ -211,10 +269,10 @@ def create_dashboard_app(
                 409, "start the dashboard with --app (and --reset) to analyze recordings"
             )
         events = session(name, n)
-        key = (name, n, recording(name).stat().st_mtime)
+        key = (name, n, recording(name).stat().st_mtime, cache_salt() if cache_salt else "")
         if key in cache:
             return cache[key]
-        with lock:
+        with replay_lock:
             try:
                 repro = find_minimal(Replayer(app_factory, reset=reset), events, verify_runs=verify_runs)
             except ValueError as exc:
@@ -224,6 +282,9 @@ def create_dashboard_app(
         source = regression_test_source(repro, app_target or "your.module:create_app", reset_target, name)
         cache[key] = result = analysis_json(repro, requests_from_events(events), source)
         return result
+
+    for router in routers or []:
+        api.include_router(router)
 
     if (STATIC / "index.html").is_file():
         api.mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets")

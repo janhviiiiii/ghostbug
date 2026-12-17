@@ -85,7 +85,7 @@ def main() -> int:
     if not args.no_browser:
         threading.Timer(1.5, webbrowser.open, [url]).start()
     try:
-        return ghostbug(["dashboard", "--app", APP, "--reset", RESET, "--port", str(args.port)])
+        return ghostbug(["dashboard", "--app", APP, "--reset", RESET, "--lab", "examples.lab", "--port", str(args.port)])
     except KeyboardInterrupt:
         return 0
 

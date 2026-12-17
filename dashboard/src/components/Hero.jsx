@@ -1,6 +1,7 @@
 import { duration, when } from "../format.js";
 import { CountUp, Lines, Scramble } from "../motion.jsx";
 import Radar from "./Radar.jsx";
+import { Link } from "../router.jsx";
 
 export default function Hero({ file, index, session, analysis, running, info, investigate, onOpen }) {
   const crashed = !!session.failure;
@@ -32,9 +33,9 @@ export default function Hero({ file, index, session, analysis, running, info, in
               {running ? <><span className="spinner" /> Investigating…</> : <>▶ Start the investigation</>}
             </button>
           ))}
-          <a className="btn btn-ghost" href="#how">How does it work?</a>
+          <Link className="btn btn-ghost" to="/docs">How does it work?</Link>
         </div>
-        {!crashed && <p className="muted">Nothing to investigate in this session. Pick a session marked ✕ in the menu at the top.</p>}
+        {!crashed && <p className="muted">Nothing to investigate in this session. Pick a session marked ✕ in the menu above, or make one in the <Link to="/lab">Bug Lab</Link>.</p>}
         {crashed && !info?.can_analyze && (
           <p className="notice">Investigation is off: start the dashboard with <code>--app</code> and <code>--reset</code> (run-demo.bat does this for you).</p>
         )}

@@ -1,0 +1,164 @@
+/* Explanatory content shared by the Home and Docs pages: one place that says what each part does. */
+
+/** The pipeline, in the order data flows through it. */
+export const PIPELINE = [
+  {
+    id: "app",
+    name: "App",
+    title: "Your web app runs as usual",
+    what: "Real users (or the Bug Lab) send requests to a FastAPI app. In the demo it is a small shop: add to cart, remove, apply a coupon, change quantity, check out. Two bugs are planted in it.",
+    input: "HTTP requests from users",
+    output: "requests passing through GhostBug's middleware",
+    files: ["examples/shop_app.py"],
+    page: ["Bug Lab", "/lab"],
+  },
+  {
+    id: "capture",
+    name: "Capture",
+    title: "Middleware writes everything down",
+    what: "GhostBugMiddleware wraps the app. For each request it records the method, path, headers (secrets removed) and body, then the response status or the exception and its traceback. The app can add its own events too (cart.add, checkout.total). Every event gets a gap-free sequence number and a high-resolution timestamp.",
+    input: "requests, responses, exceptions",
+    output: "Event objects: seq · kind · name · trace_id · time · payload",
+    files: ["src/ghostbug/integrations/fastapi.py", "src/ghostbug/recorder.py", "src/ghostbug/events.py"],
+    page: ["Investigate · Overview", null],
+  },
+  {
+    id: "record",
+    name: "Recording",
+    title: "One JSON line per event",
+    what: "The Recorder appends each event to a .jsonl file under a lock, so the file order is the true order. Each time the app starts it begins a new session in the same file (its sequence numbers restart at 1); GhostBug splits sessions where the numbering stops increasing.",
+    input: "events",
+    output: "recordings/*.jsonl, split into sessions",
+    files: ["src/ghostbug/recorder.py"],
+    page: ["Sessions", "/sessions"],
+  },
+  {
+    id: "replay",
+    name: "Replay",
+    title: "Send the requests again, in-process",
+    what: "The recorded requests are fed straight into a fresh copy of the app through ASGI, with no network, one after another. GhostBug checks whether the same crash comes back: the same request failing with the same exception type. Repeating it gives a reproduction rate.",
+    input: "a session's requests and its crash",
+    output: "reproduced or not · reproduction rate",
+    files: ["src/ghostbug/replay.py"],
+    page: ["Investigate · step 1", null],
+  },
+  {
+    id: "reorder",
+    name: "Reorder",
+    title: "Try the orders that could have happened",
+    what: "Two requests that overlapped in time could have been handled in either order. From the timestamps GhostBug builds a happens-before relation, then searches the valid orders nearest the recording first (adjacent swaps, breadth-first). The pair whose swap makes the crash appear is the trigger.",
+    input: "requests with start/end times",
+    output: "a failing order · the trigger pair",
+    files: ["src/ghostbug/ordering.py"],
+    page: ["Investigate · step 2", null],
+  },
+  {
+    id: "shrink",
+    name: "Shrink",
+    title: "Delta debugging cuts the noise",
+    what: "ddmin (Zeller & Hildebrandt, 2002) removes chunks of requests and keeps any smaller set that still crashes, halving the chunk size until no single request can be removed. The failing request is always kept. Results are cached so no subset is replayed twice.",
+    input: "the failing order (often hundreds of requests)",
+    output: "a 1-minimal sequence (often 1–5 requests)",
+    files: ["src/ghostbug/minimize.py"],
+    page: ["Investigate · step 3", null],
+  },
+  {
+    id: "verify",
+    name: "Verify & test",
+    title: "Prove it, then keep it as a test",
+    what: "The minimal sequence is replayed many times (20 by default) to measure how reliably it crashes. GhostBug then writes a pytest regression test that replays exactly those requests, so the bug can never come back unnoticed.",
+    input: "the minimal sequence",
+    output: "reliability (e.g. 20/20) · a pytest file",
+    files: ["src/ghostbug/minimize.py"],
+    page: ["Investigate · Answer", null],
+  },
+];
+
+/** Every page of the dashboard and what each part of it does. */
+export const PAGE_GUIDE = [
+  {
+    to: "/",
+    name: "Home",
+    does: "Explains the project: the problem, the pipeline and where to go next.",
+    parts: ["Live totals of everything recorded", "The problem ghost bugs cause", "Interactive pipeline: click a stage to see its file, input and output", "How it works, in four steps"],
+  },
+  {
+    to: "/sessions",
+    name: "Sessions",
+    does: "Every recording and every session in it. Upload your own .jsonl recording or delete old ones.",
+    parts: ["Search and filter (crashed / healthy)", "One card per session: requests, events, crash type", "Drag-and-drop upload, checked line by line on the server", "Delete a recording file"],
+  },
+  {
+    to: null,
+    name: "Investigate",
+    does: "One session told as a story: what was captured, what crashed, how GhostBug found the cause, and the answer.",
+    parts: ["(01) Overview: radar of every request, counts", "(02) The crash: endpoint, error, traceback", "(03) Investigation: replay → reorder → shrink → verify, live", "(04) Answer: the minimal steps and a pytest test to download", "(05) Requests: a timeline of every request, filterable; click for details"],
+  },
+  {
+    to: "/lab",
+    name: "Bug Lab",
+    does: "Dynamic input: design your own shopping scenario, run it against the demo shop, then investigate the recording.",
+    parts: ["Presets to start from", "Step editor: shopper, action, item, quantity, 'at the same time'", "Background traffic (noise) and seed", "Bug switches: run the buggy or the fixed code"],
+  },
+  {
+    to: "/benchmark",
+    name: "Benchmark",
+    does: "Evaluation: runs a suite of scenarios end to end and measures how well GhostBug does.",
+    parts: ["Live results table", "Recorded vs minimal requests, per case", "Averages: reduction, time, reliability", "Export the results as CSV"],
+  },
+  {
+    to: "/docs",
+    name: "Docs",
+    does: "How the project is built: architecture, data flow, which file does what, the API and the file format.",
+    parts: ["Architecture diagram", "Code map", "REST API reference", "Recording format and glossary"],
+  },
+];
+
+/** Which file does what. */
+export const CODE_MAP = [
+  ["Library", "src/ghostbug/events.py", "The Event record (seq, kind, name, trace_id, times, payload) and its JSON form."],
+  ["Library", "src/ghostbug/recorder.py", "Recorder: thread-safe, gap-free sequence numbers, appends JSON lines. load_events, split_sessions, record_event."],
+  ["Library", "src/ghostbug/integrations/fastapi.py", "GhostBugMiddleware: captures requests, responses and exceptions; redacts secret headers."],
+  ["Library", "src/ghostbug/replay.py", "Replayer: drives a fresh app in-process over ASGI; Failure matching; reproduction rate."],
+  ["Library", "src/ghostbug/ordering.py", "happens-before relation, nearest and random order search, trigger pairs."],
+  ["Library", "src/ghostbug/minimize.py", "ddmin delta debugging, find_minimal (the whole pipeline), verification, pytest generation."],
+  ["Library", "src/ghostbug/cli.py", "The ghostbug command: replay, orders, minimize, dashboard."],
+  ["Dashboard", "src/ghostbug/dashboard/server.py", "FastAPI JSON API over the recordings folder; runs the pipeline; upload and delete; serves the web page."],
+  ["Dashboard", "dashboard/src/", "React web page (this one). Built into src/ghostbug/dashboard/static."],
+  ["Demo", "examples/shop_app.py", "The demo shop with two planted bugs and on/off switches for them."],
+  ["Demo", "examples/lab.py", "Bug Lab plugin: scenarios, bug switches, runs a scenario and records it."],
+  ["Demo", "examples/busy_client.py", "Background traffic generator (other shoppers) used to bury the bug."],
+  ["Demo", "examples/demo.py · run-demo.bat", "One-command launcher: records a demo crash and opens this dashboard."],
+  ["Tests", "tests/", "pytest suite covering capture, replay, ordering, minimization, dashboard and lab."],
+];
+
+export const API_ROUTES = [
+  ["GET", "/api/info", "Server settings: recordings folder, whether analysis is on, plugins."],
+  ["GET", "/api/recordings", "Every .jsonl file and a summary of each session."],
+  ["PUT", "/api/recordings/{file}", "Upload a recording (body = .jsonl text). Every line is validated."],
+  ["DELETE", "/api/recordings/{file}", "Delete a recording."],
+  ["GET", "/api/recordings/{file}/sessions/{n}", "One session: requests, timings, crash, overlapping pairs."],
+  ["POST", "/api/recordings/{file}/sessions/{n}/analyze", "Run the pipeline: replay, reorder, shrink, verify, test."],
+  ["GET", "/api/lab/scenarios", "Bug Lab presets and the benchmark suite."],
+  ["GET · PUT", "/api/lab/bugs", "Read or set the demo shop's bug switches."],
+  ["POST", "/api/lab/run", "Run a scenario against the shop and record it into lab.jsonl."],
+];
+
+export const GLOSSARY = [
+  ["Event", "One line of a recording: a request, response, exception or custom app event."],
+  ["Session", "Everything recorded between one start of the app and the next."],
+  ["Trace id", "Ties together all events caused by one request."],
+  ["Ghost bug", "A crash that depends on timing, so it often disappears when you try to reproduce it."],
+  ["Concurrent", "Two requests whose time spans overlap: neither finished before the other started."],
+  ["Happens-before", "A finished before B started, so every valid replay order keeps A before B."],
+  ["Trigger pair", "The two requests whose swap turns a passing order into a crashing one."],
+  ["ddmin", "Delta debugging: repeatedly removes parts of the input while the failure persists."],
+  ["1-minimal", "Removing any single remaining request makes the crash go away."],
+  ["Reproduction rate", "How many of N replays crashed the same way, e.g. 20/20."],
+  ["Noise", "Unrelated requests from other users recorded around the bug."],
+];
+
+export const SAMPLE_EVENTS = String.raw`{"seq": 41, "kind": "request", "name": "POST /cart/ravi/coupon", "trace_id": "9c1e04a7d2b3f611", "wall_time": 1797525540.12, "mono_ns": 284719210033100, "payload": {"method": "POST", "path": "/cart/ravi/coupon", "query": "", "headers": {"content-type": "application/json"}, "body": "{\"code\":\"SAVE50\"}", "body_encoding": "utf-8", "body_truncated": false}}
+{"seq": 42, "kind": "custom", "name": "cart.coupon", "trace_id": "9c1e04a7d2b3f611", "wall_time": 1797525540.12, "mono_ns": 284719211002300, "payload": {"user": "ravi", "code": "SAVE50", "discount": 250}}
+{"seq": 43, "kind": "response", "name": "POST /cart/ravi/coupon", "trace_id": "9c1e04a7d2b3f611", "wall_time": 1797525540.13, "mono_ns": 284719212409800, "payload": {"status": 200, "duration_ms": 2.377}}
+{"seq": 57, "kind": "exception", "name": "POST /cart/ravi/checkout", "trace_id": "e17099e86cff4ba3", "wall_time": 1797525545.29, "mono_ns": 284723908330700, "payload": {"type": "AssertionError", "message": "negative total -240 for ravi", "traceback": "Traceback (most recent call last): …"}}`;

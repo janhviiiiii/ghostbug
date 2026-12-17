@@ -24,9 +24,10 @@ USERS = ["asha", "bilal", "chen", "divya", "eli", "farah"]
 ITEMS = ["pen", "notebook", "bag"]
 
 
-def noise(c: httpx.Client, rng: random.Random, count: int) -> None:
+def noise(c: httpx.Client, rng: random.Random, count: int, users: list[str] = USERS) -> None:
+    """Random shopping by other users. It never triggers a planted bug."""
     for _ in range(count):
-        user, item = rng.choice(USERS), rng.choice(ITEMS)
+        user, item = rng.choice(users), rng.choice(ITEMS)
         action = rng.choices(["add", "remove", "coupon", "checkout"], weights=[5, 2, 1, 1])[0]
         if action == "add":
             c.post(f"/cart/{user}/add", json={"item": item, "qty": rng.randint(1, 3)})

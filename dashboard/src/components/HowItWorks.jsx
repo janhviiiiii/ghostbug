@@ -28,10 +28,10 @@ const PARTS = [
   },
 ];
 
-export default function HowItWorks() {
+export default function HowItWorks({ n = "06" }) {
   return (
     <section className="section wrap" id="how">
-      <SectionTitle n="06" plain="How it" accent="works" />
+      <SectionTitle n={n} plain="How it" accent="works" />
       <div className="how-grid">
         {PARTS.map((p, i) => (
           <Reveal as="article" key={p.n} className="glass spot tilt how-card" delay={i * 110}>

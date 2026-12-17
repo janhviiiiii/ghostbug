@@ -1,8 +1,15 @@
-"""A small shop API with a planted ordering bug, used to demo and test GhostBug.
+"""A small shop API with planted bugs, used to demo and test GhostBug.
 
-The bug: a coupon's discount is fixed when it is applied, from the cart total
-at that moment. If items are removed afterwards, the discount can exceed the
-total, the total goes negative, and checkout crashes with a 500.
+Bug 1, "coupon" (AssertionError): a coupon's discount is fixed when it is
+applied, from the cart total at that moment. If items are removed afterwards,
+the discount can exceed the total, the total goes negative, and checkout
+crashes with a 500.
+
+Bug 2, "qty" (KeyError): changing the quantity of an item that was already
+removed from the cart looks the item up without checking it is there.
+
+Each bug can be switched off in ``BUGS`` (the Bug Lab page does this), which
+turns on the fixed code instead, so a fix can be verified by replaying.
 
 It only happens for one specific order of actions (add, coupon, remove,
 checkout), which is exactly the kind of bug GhostBug should find and shrink.
@@ -31,11 +38,14 @@ PRICES = {"pen": 20, "notebook": 60, "bag": 500}
 COUPONS = {"SAVE50": 0.5}
 INVENTORY_LATENCY = 0.5  # seconds the simulated inventory service takes
 
+# Planted bugs: True = the buggy code runs, False = the fixed code runs.
+BUGS = {"coupon": True, "qty": True}
+
 carts: dict[str, dict] = {}
 
 
 def cart_for(user: str) -> dict:
-    return carts.setdefault(user, {"items": {}, "discount": 0})
+    return carts.setdefault(user, {"items": {}, "discount": 0, "rate": 0.0})
 
 
 def subtotal(cart: dict) -> int:
@@ -81,14 +91,33 @@ def create_app(recorder: Recorder | None = None) -> FastAPI:
         if body.code not in COUPONS:
             raise HTTPException(404, "no such coupon")
         cart = cart_for(user)
-        # BUG: discount is frozen now, not recalculated when the cart changes.
-        cart["discount"] = int(subtotal(cart) * COUPONS[body.code])
+        cart["rate"] = COUPONS[body.code]
+        # BUG "coupon": the discount is frozen now, not recalculated when the cart changes.
+        cart["discount"] = int(subtotal(cart) * cart["rate"])
         record_event("cart.coupon", user=user, code=body.code, discount=cart["discount"])
         return {"discount": cart["discount"]}
+
+    @app.post("/cart/{user}/qty")
+    def set_qty(user: str, body: Item):
+        cart = cart_for(user)
+        if BUGS["qty"]:
+            old = cart["items"][body.item]  # BUG "qty": KeyError if the item was removed
+        else:
+            old = cart["items"].get(body.item)
+            if old is None:
+                raise HTTPException(404, "item is not in the cart")
+        if body.qty < 1:
+            raise HTTPException(422, "quantity must be at least 1")
+        cart["items"][body.item] = body.qty
+        record_event("cart.qty", user=user, item=body.item, old=old, new=body.qty)
+        return {"subtotal": subtotal(cart)}
 
     @app.post("/cart/{user}/checkout")
     def checkout(user: str):
         cart = cart_for(user)
+        if not BUGS["coupon"]:
+            # The fix: work the discount out from the cart as it is now.
+            cart["discount"] = int(subtotal(cart) * cart["rate"])
         total = subtotal(cart) - cart["discount"]
         assert total >= 0, f"negative total {total} for {user}"
         carts.pop(user, None)
