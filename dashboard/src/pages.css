@@ -268,72 +268,49 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
   .bars-axis, .bars-row { grid-template-columns: 130px minmax(0, 1fr); }
 }
 
-/* ---------------------------------------------------------------- scroll hunter (flashlight) */
-.hunt { --p: 0; position: fixed; left: 0; right: 0; bottom: 0; height: 96px; z-index: 35; pointer-events: none; transition: opacity 0.4s, visibility 0.4s; }
-.hunt.is-short { opacity: 0; visibility: hidden; }
-.hunt-track { position: absolute; left: 16px; right: 16px; bottom: 9px; height: 2px; background: repeating-linear-gradient(90deg, var(--line-2) 0 6px, transparent 6px 12px); }
-.hunt-trail { height: 100%; transform-origin: left; transform: scaleX(var(--p)); background: linear-gradient(90deg, transparent, var(--accent)); box-shadow: 0 0 8px var(--accent); transition: transform 0.15s linear; }
-.hunt-runner { position: absolute; bottom: 9px; left: calc(16px + var(--p) * (100% - 32px - 54px - 170px)); width: 54px; transition: left 0.15s linear; }
-.hunt-btn { display: block; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; border-radius: 12px; }
-.hunt-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.hunt-figure { position: relative; display: block; transform-origin: 27px 50%; transition: transform 0.3s var(--ease); }
-.is-back .hunt-figure { transform: scaleX(-1); }
-.hunt-svg { position: relative; z-index: 1; display: block; overflow: visible; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55)); transition: filter 0.25s; }
-.hunt-btn:hover .hunt-svg { filter: drop-shadow(0 0 12px rgba(45, 226, 230, 0.7)); }
+/* ---------------------------------------------------------------- scan bar (scroll progress) */
+.scan { --p: 0; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 0 16px 10px; pointer-events: none; transition: opacity 0.4s, visibility 0.4s; }
+.scan.is-short { opacity: 0; visibility: hidden; }
+.scan-strip { position: relative; height: 30px; border: 1px solid var(--line); border-radius: 10px; background: rgba(3, 16, 18, 0.72); backdrop-filter: blur(10px); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35); }
+.scan-row { position: absolute; left: 12px; right: 12px; bottom: 7px; height: 16px; display: flex; align-items: flex-end; gap: 3px; }
+.scan-cell { flex: 1; min-width: 2px; border-radius: 2px 2px 1px 1px; background: rgba(45, 226, 230, 0.16); transform-origin: bottom; transition: opacity 0.6s, transform 0.6s var(--ease), box-shadow 0.4s; }
+.scan-trigger { background: rgba(255, 107, 53, 0.35); }
+.scan-crash { background: rgba(220, 60, 61, 0.5); }
+.scan-lit { clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); transition: clip-path 0.15s linear; }
+.scan-lit .scan-req { background: var(--accent); box-shadow: 0 0 6px rgba(45, 226, 230, 0.55); }
+.scan-lit .scan-trigger { background: var(--hot); box-shadow: 0 0 8px var(--hot); }
+.scan-lit .scan-crash { background: var(--critical); box-shadow: 0 0 10px var(--critical); }
 
-/* the light: a cone from the lens, and a pool where it meets the floor */
-.hunt-beam { position: absolute; left: 49px; top: 30px; width: 160px; height: 66px; pointer-events: none; transform-origin: 0 50%; transform: translateY(-50%); clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%); background: linear-gradient(90deg, rgba(255, 232, 160, 0.6), rgba(255, 232, 160, 0.16) 60%, transparent); animation: hunt-flicker 4s infinite; }
-.hunt-pool { position: absolute; left: 96px; bottom: -6px; width: 120px; height: 12px; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(255, 232, 160, 0.32), transparent); }
-@keyframes hunt-flicker { 0%, 100% { opacity: 1; } 47% { opacity: 1; } 48% { opacity: 0.55; } 49% { opacity: 1; } 51% { opacity: 0.7; } 52% { opacity: 1; } }
-.is-walking .hunt-beam { animation: hunt-sway 0.56s ease-in-out infinite alternate; }
-@keyframes hunt-sway { from { transform: translateY(-50%) rotate(-2.5deg); } to { transform: translateY(-50%) rotate(2.5deg); } }
+/* the reticle: four corner brackets and a laser line */
+.scan-head { position: absolute; bottom: 2px; left: calc(23px + var(--p) * (100% - 46px)); width: 22px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; transform: translateX(-50%); transition: left 0.15s linear; color: var(--accent); }
+.scan-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.scan-laser { position: absolute; left: 50%; bottom: 0; width: 2px; height: 42px; transform: translateX(-1px); background: linear-gradient(to top, currentColor, transparent); box-shadow: 0 0 10px currentColor; opacity: 0.65; transition: height 0.2s, opacity 0.2s; }
+.scan-box { position: absolute; inset: 0; transition: transform 0.25s var(--ease); }
+.scan-box i { position: absolute; width: 7px; height: 7px; border: 0 solid currentColor; filter: drop-shadow(0 0 4px currentColor); }
+.scan-box i:nth-child(1) { top: 0; left: 0; border-top-width: 2px; border-left-width: 2px; }
+.scan-box i:nth-child(2) { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
+.scan-box i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
+.scan-box i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
+.scan-head:hover .scan-box { transform: scale(1.2); }
+.is-scanning .scan-laser { opacity: 1; height: 50px; animation: scan-jitter 0.12s steps(2) infinite; }
+.is-scanning .scan-box { transform: scale(1.15); }
+@keyframes scan-jitter { 50% { opacity: 0.6; } }
 
-/* the character */
-.hunt-leg { transform-box: fill-box; transform-origin: 50% 0; }
-.hunt-leg path { fill: none; stroke: #2b6468; stroke-width: 4.5; stroke-linecap: round; }
-.hunt-leg ellipse { fill: var(--hot); }
-.hunt-leg-b path { stroke: #1c4649; }
-.hunt-leg-b ellipse { fill: #b84c22; }
-.hunt-body { transform-box: fill-box; transform-origin: center bottom; animation: hunt-breathe 2.8s ease-in-out infinite; }
-.hunt-pack { fill: #0b2a2c; stroke: var(--accent); stroke-width: 1.5; }
-.hunt-pack-light { fill: var(--hot); animation: hunt-blink 1.4s steps(1) infinite; }
-.hunt-pack-hose { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0.7; }
-.hunt-torso { fill: #12393c; stroke: var(--accent); stroke-width: 1.5; }
-.hunt-stripe { fill: var(--hot); }
-.hunt-head { fill: #f1d9bd; }
-.hunt-helmet { fill: var(--accent); }
-.hunt-brim { stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
-.hunt-lamp { fill: #fff6cf; filter: drop-shadow(0 0 3px #ffe9a0); }
-.hunt-face circle { fill: #0b1f21; transition: r 0.2s; }
-.hunt-mouth { fill: none; stroke: #0b1f21; stroke-width: 1.3; stroke-linecap: round; }
-.hunt-sleeve { fill: none; stroke: #12393c; stroke-width: 4.5; stroke-linecap: round; }
-.hunt-torch { fill: #7f9a96; stroke: #c9dcd8; stroke-width: 0.8; }
-.hunt-lens { fill: #fff6cf; filter: drop-shadow(0 0 4px #ffe9a0); }
-.is-walking .hunt-leg-a { animation: hunt-step 0.32s ease-in-out infinite; }
-.is-walking .hunt-leg-b { animation: hunt-step 0.32s ease-in-out -0.16s infinite; }
-.is-walking .hunt-body { animation: hunt-bob 0.16s ease-in-out infinite alternate; }
-@keyframes hunt-step { 0%, 100% { transform: rotate(-22deg); } 50% { transform: rotate(22deg); } }
-@keyframes hunt-bob { to { transform: translateY(-1.8px); } }
-@keyframes hunt-breathe { 50% { transform: scaleY(0.98); } }
-@keyframes hunt-blink { 50% { fill: var(--accent); } }
+/* the readout follows the reticle, switching sides as it crosses the screen */
+.scan-read { position: absolute; bottom: 34px; left: calc(23px + var(--p) * (100% - 46px)); transform: translateX(calc(var(--p) * -100% + (1 - 2 * var(--p)) * 16px)); padding: 3px 8px; font-size: 10.5px; letter-spacing: 0.1em; white-space: nowrap; color: var(--accent); background: rgba(3, 16, 18, 0.88); border: 1px solid var(--line-2); border-radius: 6px; transition: left 0.15s linear, color 0.3s, border-color 0.3s; }
 
-/* the ghost: hiding, then shivering in the light, then caught */
-.hunt-ghost { position: absolute; right: 16px; bottom: 13px; opacity: calc(0.15 + var(--p) * 0.45); transition: transform 0.6s var(--ease), opacity 0.4s, filter 0.4s; animation: float 3s ease-in-out infinite; }
-.hunt-alert { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); color: var(--hot); font-size: 16px; font-weight: 700; opacity: 0; transition: opacity 0.2s; }
-[data-phase="near"] .hunt-ghost { opacity: 1; filter: drop-shadow(0 0 10px rgba(255, 232, 160, 0.9)); animation: hunt-shiver 0.12s linear infinite; }
-[data-phase="near"] .hunt-alert { opacity: 1; animation: bob 0.6s ease-in-out infinite; }
-[data-phase="near"] .hunt-face circle { r: 1.7; }
-@keyframes hunt-shiver { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1.5px) rotate(-3deg); } 75% { transform: translateX(1.5px) rotate(3deg); } }
-[data-phase="end"] .hunt-ghost { opacity: 0; transform: translateY(-24px) scale(0.2) rotate(-200deg); animation: none; }
-[data-phase="end"] .hunt-body { animation: hunt-cheer 0.45s ease-in-out 3; }
-@keyframes hunt-cheer { 50% { transform: translateY(-8px); } }
-
-/* speech bubbles, one per phase */
-.hunt-bubble { display: none; position: absolute; bottom: 72px; left: 0; white-space: nowrap; font-size: 11px; padding: 6px 10px; color: var(--text); background: #0b1f21; border: 1px solid var(--line-2); border-radius: 10px 10px 10px 2px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); animation: pop 0.4s var(--ease) both; }
-[data-phase="start"] .hunt-say-start, [data-phase="end"] .hunt-say-end, [data-phase="up"] .hunt-say-up { display: block; }
-[data-phase="start"] .hunt-bubble, [data-phase="up"] .hunt-bubble { animation: pop 0.4s var(--ease) 0.8s both, sb-fade 0.6s 7s forwards; }
-[data-phase="end"] .hunt-bubble { left: auto; right: 0; border-radius: 10px 10px 2px 10px; border-color: rgba(255, 232, 160, 0.6); color: #ffe9a0; }
-@keyframes sb-fade { to { opacity: 0; transform: translateY(6px); } }
+/* phases: anomaly ahead · ghost found · rewinding */
+[data-phase="near"] .scan-head, [data-phase="near"] .scan-read { color: var(--hot); }
+[data-phase="near"] .scan-read { border-color: rgba(255, 107, 53, 0.5); }
+[data-phase="near"] .scan-row:not(.scan-lit) .scan-crash { animation: scan-pulse 0.5s ease-in-out infinite alternate; }
+@keyframes scan-pulse { to { background: var(--critical); box-shadow: 0 0 12px var(--critical); } }
+[data-phase="end"] .scan-head, [data-phase="end"] .scan-read { color: var(--critical-text); }
+[data-phase="end"] .scan-read { border-color: rgba(220, 60, 61, 0.6); animation: pop 0.4s var(--ease) both; }
+[data-phase="end"] .scan-box { animation: scan-lock 0.5s var(--ease) both; }
+@keyframes scan-lock { from { transform: scale(2.2); opacity: 0; } }
+[data-phase="end"] .scan-req { opacity: 0.12; transform: scaleY(0.35); box-shadow: none; }
+[data-phase="end"] .scan-trigger, [data-phase="end"] .scan-crash { transform: scaleY(1.3); }
+[data-phase="up"] .scan-read { color: var(--text-2); }
 .footer { padding-bottom: 110px; }
-@media (max-width: 700px) { .hunt .hunt-bubble { display: none !important; } .hunt-beam { width: 100px; } }
-@media (prefers-reduced-motion: reduce) { .hunt-runner, .hunt-trail { transition: none; } }
+@media (max-width: 700px) { .scan-read { font-size: 9px; } .scan-row { gap: 2px; } }
+@media (prefers-reduced-motion: reduce) { .scan-head, .scan-read, .scan-lit { transition: none; } }
