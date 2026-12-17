@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ghostbug"
+version = "0.1.0"
+description = "Capture, replay and minimize hard-to-reproduce bugs in Python web apps."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+ghostbug = "ghostbug.cli:main"
+
+[project.optional-dependencies]
+fastapi = ["fastapi>=0.110"]
+dev = ["fastapi>=0.110", "uvicorn>=0.29", "httpx>=0.27", "pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ghostbug"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

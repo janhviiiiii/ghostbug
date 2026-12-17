@@ -1,0 +1,345 @@
+"""Replay: turn a recording back into HTTP requests and run them against a fresh app.
+
+Replay is in-process: requests are sent straight to the ASGI app, with no
+server and no network, so a run is fast and nothing else can interfere.
+That speed matters later, because ordering search and minimization replay
+the same recording hundreds of times.
+
+Requests are replayed one at a time, in the order their REQUEST events were
+recorded. Searching other orders is the job of the ordering module.
+
+Usage::
+
+    from ghostbug import load_events
+    from ghostbug.replay import Replayer
+
+    replayer = Replayer(app_factory=create_app, reset=lambda: carts.clear())
+    result = replayer.replay_events(load_events("recordings/shop.jsonl"))
+    print(result.reproduced)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import inspect
+import traceback
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Iterable
+
+from ghostbug.events import Event, EventKind
+from ghostbug.recorder import Recorder
+
+ASGIApp = Callable[..., Any]
+
+# Headers that must not be sent again as recorded: the transport recomputes
+# them, or the recorder replaced their value with "[redacted]".
+_SKIP_HEADERS = {"content-length", "transfer-encoding", "connection"}
+_REDACTED = "[redacted]"
+
+
+@dataclass(frozen=True)
+class RecordedRequest:
+    """One HTTP request rebuilt from a REQUEST event, with what happened originally."""
+
+    seq: int
+    trace_id: str
+    method: str
+    path: str
+    query: str
+    headers: dict[str, str]
+    body: bytes
+    body_truncated: bool = False
+    recorded_status: int | None = None
+    recorded_exception: str | None = None
+
+    @property
+    def name(self) -> str:
+        return f"{self.method} {self.path}"
+
+
+@dataclass(frozen=True)
+class Failure:
+    """What a failure looks like, so a replay can be checked against it.
+
+    Two failures match when they happen on the same request (method and path)
+    and, if the original raised, with the same exception type.
+    """
+
+    request_name: str
+    exception_type: str | None
+    status: int
+
+    def matches(self, other: "Failure | None") -> bool:
+        if other is None or other.request_name != self.request_name:
+            return False
+        if self.exception_type is not None:
+            return other.exception_type == self.exception_type
+        return other.status >= 500
+
+
+@dataclass
+class StepResult:
+    request: RecordedRequest
+    status: int
+    body: bytes = b""
+    exception_type: str | None = None
+    exception_message: str | None = None
+    traceback: str | None = None
+
+    @property
+    def failed(self) -> bool:
+        return self.exception_type is not None or self.status >= 500
+
+    @property
+    def diverged(self) -> bool:
+        """True when the replayed status differs from the recorded one."""
+        return (
+            self.request.recorded_status is not None
+            and self.status != self.request.recorded_status
+        )
+
+    def failure(self) -> Failure | None:
+        if not self.failed:
+            return None
+        return Failure(self.request.name, self.exception_type, self.status)
+
+
+@dataclass
+class ReplayResult:
+    steps: list[StepResult]
+    expected: Failure | None
+    events: list[Event] = field(default_factory=list)
+
+    @property
+    def failure(self) -> Failure | None:
+        """The first failure seen during the replay, if any."""
+        for step in self.steps:
+            if step.failed:
+                return step.failure()
+        return None
+
+    @property
+    def reproduced(self) -> bool:
+        """True when the replay failed the same way the recording did."""
+        if self.expected is None:
+            return False
+        return any(self.expected.matches(step.failure()) for step in self.steps)
+
+    @property
+    def divergences(self) -> list[StepResult]:
+        return [s for s in self.steps if s.diverged]
+
+
+@dataclass
+class ReproductionReport:
+    runs: int
+    reproduced: int
+    results: list[ReplayResult]
+
+    @property
+    def rate(self) -> float:
+        return self.reproduced / self.runs if self.runs else 0.0
+
+    def __str__(self) -> str:
+        return f"reproduced in {self.reproduced} of {self.runs} runs ({self.rate:.0%})"
+
+
+# ---------------------------------------------------------------- recording -> requests
+
+
+def _decode_body(payload: dict[str, Any]) -> bytes:
+    text = payload.get("body", "")
+    if payload.get("body_encoding") == "base64":
+        return base64.b64decode(text)
+    return text.encode("utf-8")
+
+
+def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
+    """Rebuild the HTTP requests in a recording, in the order they arrived."""
+    events = list(events)
+    status_by_trace: dict[str, int] = {}
+    exception_by_trace: dict[str, str] = {}
+    for e in events:
+        if e.kind is EventKind.RESPONSE:
+            status_by_trace[e.trace_id] = e.payload.get("status")
+        elif e.kind is EventKind.EXCEPTION:
+            exception_by_trace.setdefault(e.trace_id, e.payload.get("type"))
+
+    requests = []
+    for e in events:
+        if e.kind is not EventKind.REQUEST:
+            continue
+        p = e.payload
+        headers = {
+            k: v
+            for k, v in p.get("headers", {}).items()
+            if k not in _SKIP_HEADERS and v != _REDACTED
+        }
+        requests.append(
+            RecordedRequest(
+                seq=e.seq,
+                trace_id=e.trace_id,
+                method=p["method"],
+                path=p["path"],
+                query=p.get("query", ""),
+                headers=headers,
+                body=_decode_body(p),
+                body_truncated=bool(p.get("body_truncated")),
+                recorded_status=status_by_trace.get(e.trace_id),
+                recorded_exception=exception_by_trace.get(e.trace_id),
+            )
+        )
+    return requests
+
+
+def expected_failure(requests: Iterable[RecordedRequest]) -> Failure | None:
+    """The first failure in the recording: the one replay tries to reproduce."""
+    for r in requests:
+        if r.recorded_exception is not None or (r.recorded_status or 0) >= 500:
+            return Failure(r.name, r.recorded_exception, r.recorded_status or 500)
+    return None
+
+
+# ---------------------------------------------------------------- the ASGI driver
+
+
+async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
+    headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in req.headers.items()]
+    headers.append((b"content-length", str(len(req.body)).encode()))
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": req.method,
+        "scheme": "http",
+        "path": req.path,
+        "raw_path": req.path.encode("utf-8"),
+        "query_string": req.query.encode("latin-1"),
+        "root_path": "",
+        "headers": headers,
+        "client": ("ghostbug-replay", 0),
+        "server": ("replay", 80),
+    }
+
+    body_sent = False
+    response_done = asyncio.Event()
+    status: int | None = None
+    chunks: list[bytes] = []
+
+    async def receive() -> dict[str, Any]:
+        nonlocal body_sent
+        if not body_sent:
+            body_sent = True
+            return {"type": "http.request", "body": req.body, "more_body": False}
+        # Like a real client, stay connected until the response is finished.
+        await response_done.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                response_done.set()
+
+    result = StepResult(request=req, status=0)
+    try:
+        await app(scope, receive, send)
+    except Exception as exc:  # the app crashed: that is the data we want
+        result.exception_type = type(exc).__name__
+        result.exception_message = str(exc)
+        result.traceback = traceback.format_exc()
+    finally:
+        response_done.set()
+    result.status = status if status is not None else 500
+    result.body = b"".join(chunks)
+    return result
+
+
+# ---------------------------------------------------------------- the replayer
+
+
+class Replayer:
+    """Replays recorded requests against a freshly built app.
+
+    ``app_factory`` builds a new app for every run, so no state leaks between
+    runs. If it accepts a ``recorder`` argument, it is given a fresh in-memory
+    Recorder, and the events of the replay come back in ``ReplayResult.events``.
+
+    ``reset`` is called before every run, for state the factory does not own,
+    such as module-level dicts, a test database or a cache.
+    """
+
+    def __init__(
+        self,
+        app_factory: Callable[..., ASGIApp],
+        reset: Callable[[], None] | None = None,
+        header_overrides: dict[str, str] | None = None,
+    ):
+        self.app_factory = app_factory
+        self.reset = reset
+        self.header_overrides = {k.lower(): v for k, v in (header_overrides or {}).items()}
+        try:
+            self._wants_recorder = "recorder" in inspect.signature(app_factory).parameters
+        except (TypeError, ValueError):
+            self._wants_recorder = False
+
+    def _build(self) -> tuple[ASGIApp, Recorder | None]:
+        if self.reset:
+            self.reset()
+        if self._wants_recorder:
+            recorder = Recorder()
+            return self.app_factory(recorder=recorder), recorder
+        return self.app_factory(), None
+
+    def replay(
+        self,
+        requests: list[RecordedRequest],
+        expected: Failure | None = None,
+        stop_on_failure: bool = True,
+    ) -> ReplayResult:
+        """Run ``requests`` once, in the given order, against a new app.
+
+        ``expected`` is the failure to look for. With ``stop_on_failure``,
+        the run stops as soon as it is seen, which keeps searches fast.
+        """
+        app, recorder = self._build()
+        steps = asyncio.run(self._run(app, requests, expected, stop_on_failure))
+        return ReplayResult(
+            steps=steps,
+            expected=expected,
+            events=recorder.events() if recorder else [],
+        )
+
+    async def _run(self, app, requests, expected, stop_on_failure) -> list[StepResult]:
+        steps = []
+        for req in requests:
+            if self.header_overrides:
+                req = replace(req, headers={**req.headers, **self.header_overrides})
+            step = await _send_request(app, req)
+            steps.append(step)
+            if stop_on_failure and expected is not None and expected.matches(step.failure()):
+                break
+        return steps
+
+    def replay_events(self, events: Iterable[Event], **kwargs: Any) -> ReplayResult:
+        """Replay a recording, looking for the first failure it contains."""
+        requests = requests_from_events(events)
+        return self.replay(requests, expected_failure(requests), **kwargs)
+
+    def reproduce(
+        self,
+        requests: list[RecordedRequest],
+        expected: Failure,
+        runs: int = 10,
+    ) -> ReproductionReport:
+        """Replay ``runs`` times and count how often the failure comes back.
+
+        This is GhostBug's headline number: a bug that reproduces in 10 of 10
+        runs is ready to minimize; one at 3 of 10 is timing-dependent.
+        """
+        results = [self.replay(requests, expected) for _ in range(runs)]
+        return ReproductionReport(runs, sum(r.reproduced for r in results), results)

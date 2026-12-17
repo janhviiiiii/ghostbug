@@ -1,0 +1,140 @@
+"""ASGI middleware that records every HTTP request, response and crash.
+
+Written as plain ASGI (not Starlette's BaseHTTPMiddleware) so it can read the
+request body and still hand it, unchanged, to the app.
+
+Usage::
+
+    from ghostbug import Recorder
+    from ghostbug.integrations.fastapi import GhostBugMiddleware
+
+    app.add_middleware(GhostBugMiddleware, recorder=Recorder("recordings/run.jsonl"))
+"""
+
+from __future__ import annotations
+
+import base64
+import time
+import traceback
+from typing import Any, Awaitable, Callable, Iterable
+
+from ghostbug.events import EventKind
+from ghostbug.recorder import Recorder, _current_trace, new_trace_id, set_recorder
+
+Scope = dict[str, Any]
+Message = dict[str, Any]
+Receive = Callable[[], Awaitable[Message]]
+Send = Callable[[Message], Awaitable[None]]
+
+DEFAULT_REDACT = ("authorization", "cookie", "set-cookie", "x-api-key", "proxy-authorization")
+DEFAULT_IGNORE = ("/docs", "/redoc", "/openapi.json", "/favicon.ico")
+
+
+def _encode_body(body: bytes, limit: int) -> dict[str, Any]:
+    truncated = len(body) > limit
+    body = body[:limit]
+    try:
+        text, encoding = body.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        text, encoding = base64.b64encode(body).decode("ascii"), "base64"
+    return {"body": text, "body_encoding": encoding, "body_truncated": truncated}
+
+
+class GhostBugMiddleware:
+    def __init__(
+        self,
+        app: Callable[[Scope, Receive, Send], Awaitable[None]],
+        recorder: Recorder,
+        redact_headers: Iterable[str] = DEFAULT_REDACT,
+        ignore_paths: Iterable[str] = DEFAULT_IGNORE,
+        max_body_bytes: int = 64 * 1024,
+    ):
+        self.app = app
+        self.recorder = recorder
+        self.redact = {h.lower() for h in redact_headers}
+        self.ignore = tuple(ignore_paths)
+        self.max_body_bytes = max_body_bytes
+        set_recorder(recorder)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"].startswith(self.ignore):
+            await self.app(scope, receive, send)
+            return
+
+        # Read the whole body first: replay needs it, and recording the request
+        # event before the app runs keeps the event order faithful.
+        chunks: list[bytes] = []
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                break  # client disconnected before sending everything
+            chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        body = b"".join(chunks)
+
+        body_sent = False
+
+        async def replay_receive() -> Message:
+            nonlocal body_sent
+            if not body_sent:
+                body_sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        status: dict[str, int | None] = {"code": None}
+
+        async def capture_send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                status["code"] = message["status"]
+            await send(message)
+
+        trace_id = new_trace_id()
+        token = _current_trace.set(trace_id)
+        name = f"{scope['method']} {scope['path']}"
+        start = time.perf_counter()
+        try:
+            self.recorder.record(
+                EventKind.REQUEST,
+                name,
+                {
+                    "method": scope["method"],
+                    "path": scope["path"],
+                    "query": scope.get("query_string", b"").decode("latin-1"),
+                    "headers": self._headers(scope),
+                    **_encode_body(body, self.max_body_bytes),
+                },
+            )
+            try:
+                await self.app(scope, replay_receive, capture_send)
+            except Exception as exc:
+                self.recorder.record(
+                    EventKind.EXCEPTION,
+                    name,
+                    {
+                        "type": type(exc).__name__,
+                        "message": str(exc),
+                        "traceback": traceback.format_exc(),
+                    },
+                )
+                raise
+            finally:
+                self.recorder.record(
+                    EventKind.RESPONSE,
+                    name,
+                    {
+                        # No status means the app crashed before answering; the
+                        # server's error handler will send a 500.
+                        "status": status["code"] or 500,
+                        "duration_ms": round((time.perf_counter() - start) * 1000, 3),
+                    },
+                )
+        finally:
+            _current_trace.reset(token)
+
+    def _headers(self, scope: Scope) -> dict[str, str]:
+        headers = {}
+        for raw_key, raw_value in scope.get("headers", []):
+            key = raw_key.decode("latin-1").lower()
+            headers[key] = "[redacted]" if key in self.redact else raw_value.decode("latin-1")
+        return headers
