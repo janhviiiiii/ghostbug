@@ -386,6 +386,12 @@ def load_data() -> dict:
     return info
 
 
+def tile_text(tile: str) -> str:
+    """'8 /8 Cases passed' -> 'cases passed: 8/8'."""
+    value, label = re.match(r"(\d+\s*(?:/\s*\d+|%))\s*(.+)", " ".join(tile.split())).groups()
+    return f"{label[0].lower()}{label[1:]}: {value.replace(' ', '')}"
+
+
 def loc(*globs: str) -> int:
     total = 0
     for g in globs:
@@ -454,12 +460,10 @@ def front_matter(R: Report, info: dict) -> None:
     # ---- acknowledgement
     R.unnumbered("Acknowledgement")
     R.p("I express my sincere gratitude to my project guide, **[Guide Name]**, for the guidance, encouragement and "
-        "critical feedback given throughout this project. The discussions on how to evaluate a debugging tool fairly shaped "
-        "the benchmark presented in this report.")
+        "critical feedback given throughout this project.")
     R.p("I am thankful to **[Head of Department]**, Head of the Department of Computer Applications, and to the "
         "Principal of [College Name] for providing the facilities and the environment needed to complete this work.")
-    R.p("I also thank all the faculty members and the laboratory staff of the department for their support, and my "
-        "classmates for testing the dashboard and reporting what was unclear to them.")
+    R.p("I also thank all the faculty members of the department for their support.")
     R.p("Finally, I thank my family for their constant support and patience during the course of this project.")
     R.p("[Student Name]", bold=True, align="r", before=24)
 
@@ -484,7 +488,7 @@ def front_matter(R: Report, info: dict) -> None:
     bench = (info.get("benchmark") or {}).get("tiles") or []
     btxt = ""
     if bench:
-        btxt = " On the benchmark, " + "; ".join(f"{t[0]} {t[1].lower()}" for t in bench[:3]) + "."
+        btxt = " On the benchmark, " + "; ".join(tile_text(t) for t in bench[:3]) + "."
     if res:
         R.p(f"In the race-condition case study, the crash did not reproduce in the recorded order; GhostBug found the "
             f"failing order after trying {res['ordering']['tries']} orders, reduced {res['request_count']} recorded requests to "
@@ -537,8 +541,8 @@ def ch_introduction(R: Report, info: dict) -> None:
         "computed from data that another request has just changed, or an item is used after a concurrent request removed "
         "it. Such failures are rare, they depend on timing, and they disappear when the developer tries to reproduce them. "
         "Jim Gray called bugs of this kind *Heisenbugs* [1]. Studies of real concurrency bugs show that most of them involve "
-        "only a few operations whose order is wrong [3], and studies of flaky tests show that asynchronous waiting and "
-        "concurrency are the most common causes of tests that pass and fail without any code change [4].")
+        "only a few operations whose order is wrong [4], and studies of flaky tests show that asynchronous waiting and "
+        "concurrency are the most common causes of tests that pass and fail without any code change [8].")
     R.p("When such a bug is reported from production, the developer typically has a log with hundreds of requests from "
         "many users, a stack trace, and no reliable way to make the crash happen again. Finding the handful of requests that "
         "matter, and the order that matters, is slow manual work.")
@@ -685,8 +689,8 @@ def ch_srs(R: Report, info: dict) -> None:
     ], "Non-functional requirements", widths=[1.3, 4.7])
     R.h2("Hardware and Software Requirements")
     R.table(["Item", "Minimum", "Used for development"], [
-        ("Processor", "Dual-core 64-bit", "Intel Core i5 class"),
-        ("Memory", "4 GB RAM", "8 GB RAM"),
+        ("Processor", "Dual-core 64-bit", "Intel Core i7-13620H"),
+        ("Memory", "4 GB RAM", "16 GB RAM"),
         ("Disk", "500 MB free", "SSD"),
         ("Operating system", "Windows 10, Linux or macOS", "Windows 11"),
         ("Python", "3.10 or newer", "3.12"),
@@ -775,14 +779,14 @@ def ch_design(R: Report, info: dict) -> None:
     R.table(["Method", "Route", "Purpose"], [
         ("GET", "/api/info", "Version, recordings folder, whether analysis is enabled"),
         ("GET", "/api/recordings", "Files with their sessions, summaries and investigated badges"),
-        ("POST", "/api/recordings", "Upload a .jsonl recording (validated, max 20 MB)"),
+        ("PUT", "/api/recordings/{file}", "Upload a .jsonl recording (validated, max 20 MB)"),
         ("DELETE", "/api/recordings/{file}", "Delete a recording and its saved investigations"),
         ("GET", "/api/recordings/{file}/sessions/{n}", "Requests, events and crash of one session"),
         ("POST", "/api/recordings/{file}/sessions/{n}/analyze", "Run the investigation with optional settings; save the result"),
         ("GET", "/api/recordings/{file}/sessions/{n}/analysis", "The saved result, if the session is unchanged"),
         ("GET", "/api/recordings/{file}/sessions/{n}/report?fmt=md|html", "Download the report"),
         ("GET", "/api/live/{file}", "Server-Sent Events stream of new events"),
-        ("GET/POST", "/api/lab/…", "Bug Lab plugin: scenarios, bug switches, runs, live demo traffic"),
+        ("GET/PUT/POST", "/api/lab/…", "Bug Lab plugin: scenarios, bug switches, runs, live demo traffic"),
     ], "REST API of the dashboard server", widths=[0.75, 2.85, 2.4], size=10)
     R.h2("User Interface Design")
     R.p("The interface uses a dark “scanner” theme with two accent colours with distinct meanings: **teal** for normal "
@@ -977,24 +981,24 @@ def ch_pages(R: Report, info: dict) -> None:
     R.h2("Home Page")
     R.p("**Purpose.** The landing page answers three questions for a first-time visitor: what problem GhostBug solves, "
         "how it solves it, and where to go next.")
-    R.p("**Hero.** A large title, a one-sentence summary and two buttons: *Open the latest crash* (jumps straight to the "
-        "most recent crashing session) and *Try the Bug Lab*. The animated ghost’s eyes follow the pointer, and a radar sweep "
-        "in the background reinforces the “scanner” theme. Live counts (recordings, sessions, crashes) come from `/api/recordings`.")
+    R.p("**Hero.** A large title, a one-sentence summary and buttons: *Open the latest crash* (jumps straight to the "
+        "most recent crashing session), *Try the Bug Lab* and *Read the docs*. The animated ghost’s eyes follow the pointer, with dashed orbit "
+        "rings around it. The totals (recording files, sessions, events, crashes) come from `/api/recordings`.")
     R.figure(S("01-home-hero.png"), "Home page, hero section")
-    R.p("**Pipeline.** The five stages *capture → replay → reorder → shrink → verify* are shown as an interactive "
-        "diagram. Selecting a stage shows what it does, its input and output, and the source file that implements it "
+    R.p("**Pipeline.** Seven stops (*App, Capture, Recording, Replay, Reorder, Shrink, Verify & test*) are shown as an "
+        "interactive diagram. Selecting a stage shows what it does, its input and output, and the source file that implements it "
         "(the content comes from `content.js`).")
-    R.figure(S("03-home-pipeline.png"), "Interactive pipeline on the Home page, with the Verify stage selected")
+    R.figure(S("03-home-pipeline.png"), "Interactive pipeline on the Home page, with the Reorder stage selected")
     R.p("**Page guide.** A grid of cards describes each page and links to it, so the user always knows which page does "
         "what. The Live page and the new features (settings, saved results, reports) are included.")
     R.figure(S("04-home-pages.png"), "Guide to the pages")
 
     R.h2("Sessions Page")
     R.p("**Purpose.** Shows every recording in the recordings folder. Each file is a group; each session inside it is a "
-        "card with the number of requests and events, the duration, and either the crash (exception type and failing "
+        "card with the number of requests and events, the start time, and either the crash (exception type and failing "
         "request) or “no crash”.")
     R.p("**Actions.** *Investigate* opens the session and starts the analysis. *Open* only views it. Files can be "
-        "uploaded by dropping them on the drop zone (`POST /api/recordings`; the name and contents are validated) and "
+        "uploaded by dropping them on the drop zone (`PUT /api/recordings/{file}`; the name and contents are validated) and "
         "deleted with confirmation (`DELETE`, which also removes saved investigations). Sessions that have already been "
         "investigated show a badge, for example *45 → 4 requests*, and open with the saved answer instead of re-running.")
     R.figure(S("05-sessions.png"), "Sessions page")
@@ -1065,7 +1069,7 @@ def ch_pages(R: Report, info: dict) -> None:
     R.bullets([
         "**Watching** selects the file, shows the connection state and clears the view.",
         "**Live demo traffic** starts a background run of a Bug Lab preset at a chosen pace, so there is something to watch without starting another server.",
-        "**Tiles** count requests, crashes, sessions and requests per second.",
+        "**Tiles** show requests seen, requests per second, refused requests (4xx) and crashes (5xx).",
         "**Crash alerts** appear the moment a crash is recorded, with *Investigate now* linking to that session.",
         "**Requests as they arrive** is a scrolling feed of the latest 80 requests; **Requests per second** is a 60-second chart with crash markers; **Who is shopping** shows the active users.",
     ])
@@ -1135,20 +1139,20 @@ def ch_testing(R: Report, info: dict) -> None:
         "inputs, for example ddmin on a list where the failure needs two specific elements. **Integration tests** "
         "exercise the library against the demo shop through the real middleware and replayer, and the dashboard API "
         "through FastAPI’s `TestClient`. **System evaluation** is the benchmark, which runs the complete pipeline on "
-        "recorded scenarios. The user interface was also tested manually in Edge and Chrome, and automatically by "
-        "the Playwright capture script, which drives every page.")
+        "recorded scenarios. The user interface was exercised in Microsoft Edge by the "
+        "Playwright capture script, which opens and operates every page.")
     groups: dict[str, list[str]] = {}
     for tid in info.get("test_ids", []):
         f, name = tid.split("::", 1)
         groups.setdefault(f, []).append(name)
     desc = {
-        "tests/test_recorder.py": "event model, file output, sessions, thread safety",
+        "tests/test_recorder.py": "sequence numbers, thread safety, JSON Lines round trip, bounded buffer",
         "tests/test_fastapi_capture.py": "middleware records requests, bodies, crashes; redaction; ignored paths",
-        "tests/test_replay.py": "rebuilding requests, replay steps, failure matching, reproduction rate, CLI",
+        "tests/test_replay.py": "rebuilding requests, clean state per replay, reproduction rate, sessions, CLI",
         "tests/test_ordering.py": "happens-before, valid orders, nearest-first and random search, trigger pairs, CLI",
-        "tests/test_minimize.py": "ddmin properties, find_minimal, flaky handling, regression test generation, CLI",
-        "tests/test_dashboard.py": "API: listing, session detail, analysis, caching, uploads, deletion, validation",
-        "tests/test_lab.py": "Bug Lab presets, scenarios, concurrency, bug switches, benchmark cases",
+        "tests/test_minimize.py": "ddmin properties, find_minimal, unreproducible and healthy recordings, regression test generation, CLI",
+        "tests/test_dashboard.py": "API: listing, session detail, analysis, error cases, serving the web page",
+        "tests/test_lab.py": "Bug Lab presets, scenarios, concurrency, bug switches, uploads and deletion",
         "tests/test_investigations.py": "settings, saved results across restarts, fingerprints, reports, live SSE stream",
     }
     R.h2("Automated Test Suite")
@@ -1159,25 +1163,33 @@ def ch_testing(R: Report, info: dict) -> None:
             + [("**Total**", sum(len(v) for v in groups.values()), "")],
             "Automated tests by file", widths=[2.0, 0.6, 3.4], size=10)
     R.h2("Representative Test Cases")
-    R.table(["ID", "Test case", "Input", "Expected result", "Status"], [
-        ("TC01", "Capture a crashing request", "POST checkout that raises", "request, exception and response (500) events recorded", "Pass"),
-        ("TC02", "Redact secrets", "Authorization header", "header stored as “[redacted]”", "Pass"),
-        ("TC03", "Sessions split", "two recorder runs on one file", "two sessions", "Pass"),
-        ("TC04", "Replay coupon bug", "add, coupon, remove, checkout", "AssertionError on checkout, rate 100%", "Pass"),
-        ("TC05", "Different crash is not a match", "same request, other exception", "not reproduced", "Pass"),
-        ("TC06", "Hidden race found", "remove ‖ coupon recorded remove-first", "failing order found after 1 swap; trigger pair reported", "Pass"),
-        ("TC07", "Order constraints respected", "requests with happens-before edges", "only valid orders generated", "Pass"),
-        ("TC08", "ddmin 1-minimal", "failure needs elements 3 and 7", "result [3, 7]", "Pass"),
-        ("TC09", "Noise removed", "4 bug steps + 100 noise requests", "4 requests remain, 20/20 verified", "Pass"),
-        ("TC10", "Generated test is valid", "minimal sequence", "test file compiles and fails while bug present", "Pass"),
-        ("TC11", "Path traversal rejected", "upload named ../x.jsonl", "request rejected", "Pass"),
-        ("TC12", "Invalid settings", "min_hits > runs_per_test", "422 validation error", "Pass"),
-        ("TC13", "Saved result survives restart", "new server on same folder", "saved analysis returned", "Pass"),
-        ("TC14", "Stale result not shown", "events appended to session", "fingerprint differs; no saved result", "Pass"),
-        ("TC15", "Report download", "fmt=md and fmt=html", "attachment with steps and test", "Pass"),
-        ("TC16", "Live stream", "events appended during stream", "SSE messages for each event", "Pass"),
-        ("TC17", "Bug switch off", "qty scenario with qty bug off", "no crash recorded", "Pass"),
-    ], "Representative test cases", widths=[0.5, 1.4, 1.5, 2.0, 0.6], size=9.5)
+    cases = [
+        ('Crash is captured', 'test_planted_bug_is_captured_as_exception', 'exception event recorded for the checkout'),
+        ('Secrets are redacted', 'test_request_and_response_are_recorded', 'authorization header stored as “[redacted]”'),
+        ('Threads do not share numbers', 'test_sequence_is_unique_across_threads', 'every event gets its own sequence number'),
+        ('Sessions stay separate', 'test_sessions_in_one_file_stay_separate', 'runs in one file are read as separate sessions'),
+        ('Coupon bug replays', 'test_replay_reproduces_the_bug', 'the recorded crash happens again'),
+        ('Safe order does not crash', 'test_different_order_does_not_reproduce', 'no crash is reported'),
+        ('Arrival order hides the race', 'test_arrival_order_misses_the_race', 'plain replay does not crash'),
+        ('Search finds the race', 'test_search_finds_the_order_and_the_trigger', 'failing order and trigger pair found'),
+        ('Only legal orders, nearest first', 'test_nearest_finds_every_valid_order_closest_first', 'all valid orders, by distance'),
+        ('ddmin finds both culprits', 'test_ddmin_finds_the_two_culprits', '20 items reduced to [3, 7]'),
+        ('Noise is removed', 'test_race_in_busy_traffic_is_cut_to_four_requests', 'more than 80 requests become 4; 20/20 verified'),
+        ('Generated test works', 'test_emitted_regression_test_fails_until_fixed', 'fails with the bug, passes once fixed'),
+        ('Bad uploads rejected', 'test_upload_rejects_bad_files', 'wrong name, path escape, broken and empty files refused'),
+        ('Bad settings rejected', 'test_settings_are_used_and_validated', 'HTTP 422'),
+        ('Result survives restart', 'test_investigation_is_saved_and_survives_restart', 'a new server returns the saved result'),
+        ('Report download', 'test_reports_download', 'Markdown and HTML with steps'),
+        ('Live stream', 'test_live_stream_reports_new_events', 'request, response and exception events arrive'),
+        ('Bug switched off', 'test_bug_switches_change_the_outcome', 'no crash; 404 instead'),
+    ]
+    known = {t.split("::", 1)[1].split("[")[0] for t in info.get("test_ids", [])}
+    missing = [c[1] for c in cases if c[1] not in known]
+    assert not missing, f"test cases that do not exist: {missing}"
+    status = "Pass" if "failed" not in info["pytest_summary"] and "passed" in info["pytest_summary"] else "See run"
+    R.table(["ID", "Test case", "Automated test", "Expected result", "Status"],
+            [(f"TC{i:02}", a, b, c, status) for i, (a, b, c) in enumerate(cases, 1)],
+            "Representative test cases", widths=[0.5, 1.3, 2.1, 1.6, 0.5], size=9)
     R.h2("Benchmark Evaluation")
     b = info.get("benchmark") or {}
     if b.get("rows"):
@@ -1188,11 +1200,11 @@ def ch_testing(R: Report, info: dict) -> None:
             rows.append(r)
         keep = [i for i, h in enumerate(head) if h.strip().upper() not in ("RESULT",)]
         keep_head = [head[i].title() for i in keep] + ["Result"]
-        rows = [[r[i] for i in keep] + [re.sub(r"\s*·.*", "", r[-1]).replace("✓", "").strip()] for r in rows]
+        rows = [[r[i] for i in keep] + [re.search(r"Pass|Fail|Error", r[-1]).group(0)] for r in rows]
         R.table(keep_head, rows, "Benchmark results (from the Benchmark page)", size=8.5)
         tiles = b.get("tiles") or []
         if tiles:
-            R.p("Summary: " + "; ".join(f"**{t[0]}** {t[1].lower()}" for t in tiles) + ".")
+            R.p("Summary: " + "; ".join(tile_text(t) for t in tiles) + ".")
     R.p("Every case passed. The two *ghost* cases are the important ones: their crash does not happen when the recording "
         "is replayed in order, so a plain replay tool would report “cannot reproduce”. GhostBug found the failing order "
         "after trying two orders and then reduced the noise around it. The quantity bug reduces to a single request "

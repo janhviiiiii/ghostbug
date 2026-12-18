@@ -13,7 +13,7 @@ const ACTIONS = {
   qty: { label: "set quantity", path: "qty", item: true, qty: true },
   checkout: { label: "check out", path: "checkout" },
 };
-const ITEMS = { pen: 10, notebook: 60, bag: 500 };
+const ITEMS = { pen: 20, notebook: 60, bag: 500 };
 const USERS = ["ravi", "meera", "sam"];
 
 const BUG_INFO = {
