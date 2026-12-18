@@ -28,9 +28,9 @@ import uvicorn  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-from examples import busy_client, lab, shop_app  # noqa: E402
+from examples import busy_client, lab, shop_app, ticket_app  # noqa: E402
 from ghostbug import Recorder  # noqa: E402
-from ghostbug.dashboard.server import create_dashboard_app  # noqa: E402
+from ghostbug.dashboard.server import TargetApp, create_dashboard_app  # noqa: E402
 
 PORT = 8765
 BASE = f"http://127.0.0.1:{PORT}"
@@ -60,10 +60,10 @@ def seed() -> None:
             break
     shop_app.carts.clear()
     shop_app.INVENTORY_LATENCY = 0.0
-    # 2. Bug Lab runs: the race, a healthy session, the quantity bug
-    for pid in ("coupon-race", "healthy", "qty-removed"):
+    # 2. Bug Lab runs: both races, a healthy session, the quantity bug, the receipt bug
+    for pid in ("seat-race", "receipt-cancelled", "coupon-race", "healthy", "qty-removed"):
         p = PRESET[pid]
-        lab.run_scenario(lab.Scenario(name=p["name"], steps=p["steps"], noise=p["noise"], seed=p["seed"],
+        lab.run_scenario(lab.Scenario(app=p["app"], name=p["name"], steps=p["steps"], noise=p["noise"], seed=p["seed"],
                                       slow_inventory=p["slow_inventory"]), DATA)
     log("seeded recordings")
 
@@ -73,6 +73,7 @@ def serve() -> uvicorn.Server:
         DATA, app_factory=shop_app.replay_app, reset=shop_app.carts.clear,
         app_target="examples.shop_app:replay_app", reset_target="examples.shop_app:carts.clear",
         routers=[lab.router], cache_salt=lab.cache_salt,
+        extra_apps=[TargetApp(ticket_app.replay_app, target="examples.ticket_app:replay_app", pattern="tickets*.jsonl")],
     )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
@@ -90,7 +91,7 @@ def shot(page, name: str, *, full: bool = False, el: str | None = None, clip: di
         page.screenshot(path=path, clip=clip)
     else:
         # the sticky nav and the fixed scan bar would otherwise be stamped over the content
-        style = page.add_style_tag(content=".nav{position:relative!important}.scan{display:none!important}")
+        style = page.add_style_tag(content=".nav{position:relative!important}.scan,.subnav{display:none!important}")
         page.wait_for_timeout(150)
         if el:
             page.locator(el).first.scroll_into_view_if_needed()
@@ -196,6 +197,16 @@ def screenshots(browser) -> None:
     shot(page, "19-lab-result-ok", el=".result-card")
     page.locator(".bug-card").nth(1).locator(".switch").click()
     page.wait_for_timeout(300)
+
+    # The second app: the cinema in the Bug Lab, and its race investigated
+    go(page, "/lab?app=tickets", ".step-row")
+    shot(page, "41-lab-tickets", full=True)
+    go(page, "/sessions/tickets-lab.jsonl/0", ".hero")
+    page.locator(".progress-card .btn-primary").click()
+    page.wait_for_selector(".saved-note", timeout=120000)
+    page.wait_for_timeout(4500)
+    shot(page, "42-tickets-crash", el="#crash")
+    shot(page, "43-tickets-answer", el="#answer")
 
     # Docs
     go(page, "/docs", ".docs")
@@ -308,6 +319,21 @@ def v_lab_to_answer(page) -> None:
     page.wait_for_timeout(800)
     page.locator(".step-row").last.locator("select").first.select_option("checkout")
     page.wait_for_timeout(800)
+    page.get_by_role("button", name="▶ Run and record").click()
+    page.wait_for_selector(".result-card", timeout=60000)
+    page.wait_for_timeout(1500)
+    page.get_by_role("link", name="▶ Investigate this crash").click()
+    page.wait_for_selector(".saved-note", timeout=120000)
+    page.wait_for_timeout(4500)
+    slow_scroll(page, page.evaluate("document.getElementById('answer').offsetTop"), step=120, pause=60)
+    page.wait_for_timeout(3000)
+
+
+def v_tickets(page) -> None:
+    go(page, "/lab", ".step-row")
+    page.wait_for_timeout(1200)
+    page.locator(".app-row button", has_text="Cinema").click()
+    page.wait_for_timeout(2500)
     page.get_by_role("button", name="▶ Run and record").click()
     page.wait_for_selector(".result-card", timeout=60000)
     page.wait_for_timeout(1500)
@@ -442,6 +468,7 @@ def main() -> int:
                 video(browser, "03-live-monitor-crash", v_live)
                 video(browser, "04-benchmark-run", v_benchmark)
                 video(browser, "05-scan-bar", v_scanbar)
+                video(browser, "06-second-app-seat-race", v_tickets)
             browser.close()
     finally:
         server.should_exit = True

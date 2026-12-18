@@ -1,6 +1,6 @@
 /* Live monitor: watch a recording grow while the app runs. Requests stream in over server-sent
    events (/api/live/<file>); a crash raises an alert with a link straight to its investigation.
-   With the Bug Lab plugin it can also start slow-paced demo traffic into live.jsonl. */
+   With the Bug Lab plugin it can also start slow-paced demo traffic into live.jsonl (shop) or tickets-live.jsonl (cinema). */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { duration, STATUS, statusKind } from "../format.js";
@@ -77,7 +77,7 @@ export default function Live({ info, recordings, refresh }) {
   }, [file]);
 
   const files = useMemo(() => {
-    const names = new Set(["live.jsonl", ...(recordings ?? []).map((r) => r.file)]);
+    const names = new Set(["live.jsonl", "tickets-live.jsonl", ...(recordings ?? []).map((r) => r.file)]);
     return [...names];
   }, [recordings]);
 
@@ -107,7 +107,7 @@ export default function Live({ info, recordings, refresh }) {
             <button className="btn btn-pill" onClick={() => { model.current = newModel(); setView(snapshot(model.current)); }}>Clear</button>
           </div>
           <p className="muted small">
-            Only new events are shown. To watch your own run of the shop: <code>uvicorn examples.shop_app:app</code>, then watch <code>shop.jsonl</code>.
+            Only new events are shown. To watch your own run of a demo app: <code>uvicorn examples.shop_app:app</code> writes <code>shop.jsonl</code>, <code>uvicorn examples.ticket_app:app</code> writes <code>tickets.jsonl</code>.
           </p>
         </div>
         {hasLab && <DemoTraffic watching={file} onWatch={setFile} refresh={refresh} />}
@@ -171,7 +171,7 @@ export default function Live({ info, recordings, refresh }) {
             <RateChart series={view.series} />
           </div>
           <div className="glass">
-            <h2 className="lab-h">Who is shopping</h2>
+            <h2 className="lab-h">Who is active</h2>
             {view.users.length === 0 ? <p className="muted small">Nobody yet.</p> : (
               <div className="users">
                 {view.users.map(([u, n]) => (
@@ -239,7 +239,7 @@ function RateChart({ series }) {
   );
 }
 
-/** Start slow-paced demo traffic (a Bug Lab scenario) into live.jsonl. */
+/** Start slow-paced demo traffic (a Bug Lab scenario) into the app's live file. */
 function DemoTraffic({ watching, onWatch, refresh }) {
   const [presets, setPresets] = useState([]);
   const [preset, setPreset] = useState("coupon-race");
@@ -267,22 +267,28 @@ function DemoTraffic({ watching, onWatch, refresh }) {
     const p = presets.find((x) => x.id === preset);
     if (!p) return;
     setError(null);
-    onWatch("live.jsonl");
+    onWatch(target);
     try {
-      await api.lab.live({ name: p.name, steps: p.steps, noise, seed: p.seed, slow_inventory: p.slow_inventory }, pace);
+      await api.lab.live({ app: p.app, name: p.name, steps: p.steps, noise, seed: p.seed, slow_inventory: p.slow_inventory }, pace);
       setState(await api.lab.liveState());
     } catch (e) {
       setError(e.message);
     }
   }
 
-  const steps = (presets.find((x) => x.id === preset)?.steps.length ?? 0) + noise;
+  const chosen = presets.find((x) => x.id === preset);
+  const steps = (chosen?.steps.length ?? 0) + noise;
+  const target = chosen?.app === "tickets" ? "tickets-live.jsonl" : "live.jsonl";
   return (
     <div className="glass live-demo">
       <div className="mono small muted">LIVE DEMO TRAFFIC</div>
       <div className="row">
         <select className="field live-select" value={preset} onChange={(e) => setPreset(e.target.value)} disabled={state?.running}>
-          {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {[["shop", "Shop"], ["tickets", "Cinema tickets"]].map(([app, label]) => (
+            <optgroup key={app} label={label}>
+              {presets.filter((p) => p.app === app).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </optgroup>
+          ))}
         </select>
         <button className="btn btn-primary shine" onClick={start} disabled={state?.running || !presets.length}>
           {state?.running ? <><span className="spinner" /> Running…</> : "▶ Start"}
@@ -297,8 +303,8 @@ function DemoTraffic({ watching, onWatch, refresh }) {
         <input type="range" min={0.05} max={0.5} step={0.05} value={pace} onChange={(e) => setPace(Number(e.target.value))} disabled={state?.running} />
       </label>
       <p className="muted small">
-        About {Math.round(steps * pace)} s of traffic into <code>live.jsonl</code>.
-        {watching !== "live.jsonl" && " Starting switches the monitor to live.jsonl."}
+        About {Math.round(steps * pace)} s of traffic into <code>{target}</code>.
+        {watching !== target && ` Starting switches the monitor to ${target}.`}
         {state?.last && !state.running && <> Last run: {state.last.requests} requests, {state.last.crashed ? "crashed" : "no crash"}.</>}
       </p>
       {error && <p className="notice notice-error small">{error}</p>}

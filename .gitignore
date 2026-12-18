@@ -8,6 +8,7 @@ build/
 .pip-cache/
 recordings/
 *.jsonl
+tickets.db
 node_modules/
 report/_data/
 report/media/videos/_tmp/

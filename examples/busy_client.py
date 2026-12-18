@@ -75,6 +75,8 @@ def drive(c: httpx.Client, seed: int = 7, before: int = 40, during: int = 3, aft
 
 if __name__ == "__main__":
     base = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
-    with httpx.Client(base_url=base, timeout=10) as client:
+    # The server closes the connection after a crash, so do not reuse connections.
+    limits = httpx.Limits(max_keepalive_connections=0)
+    with httpx.Client(base_url=base, timeout=10, limits=limits) as client:
         client.post("/reset")
         print("ravi's checkout:", drive(client))

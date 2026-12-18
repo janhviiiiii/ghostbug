@@ -18,17 +18,22 @@ Routes:
 
 Investigations are saved under <recordings>/.ghostbug/, so they survive a restart.
 
-Plugins (``routers``) can add more routes, such as the demo shop's Bug Lab.
+One dashboard can serve recordings of several apps: ``extra_apps`` picks the app by the
+recording's file name (``--app-for "tickets*.jsonl" module:factory``); --app handles the rest.
+
+Plugins (``routers``) can add more routes, such as the demo apps' Bug Lab.
 """
 
 from __future__ import annotations
 
 import asyncio
+import fnmatch
 import hashlib
 import json
 import re
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
@@ -51,6 +56,17 @@ MAX_UPLOAD = 20 * 1024 * 1024
 # Replays share the target app's global state, so only one may run at a time.
 # Plugins that drive the same app (the Bug Lab) take this lock too.
 replay_lock = threading.Lock()
+
+
+@dataclass(frozen=True)
+class TargetApp:
+    """An app to replay recordings against, and the import paths it was given as."""
+
+    factory: Callable[..., Any]
+    reset: Callable[[], None] | None = None
+    target: str | None = None
+    reset_target: str | None = None
+    pattern: str = "*"  # recordings it handles, e.g. "tickets*.jsonl"
 
 
 class AnalyzeSettings(BaseModel):
@@ -237,8 +253,16 @@ def create_dashboard_app(
     verify_runs: int = 20,
     routers: list[APIRouter] | None = None,
     cache_salt: Callable[[], str] | None = None,
+    extra_apps: list[TargetApp] | None = None,
 ) -> FastAPI:
-    """Build the dashboard. Without ``app_factory`` it only browses recordings."""
+    """Build the dashboard. Without any app it only browses recordings."""
+    targets = list(extra_apps or [])
+    if app_factory is not None:
+        targets.append(TargetApp(app_factory, reset, app_target, reset_target))
+
+    def target_for(name: str) -> TargetApp | None:
+        return next((t for t in targets if fnmatch.fnmatch(name.lower(), t.pattern.lower())), None)
+
     root = Path(recordings_dir)
     api = FastAPI(title="GhostBug dashboard", docs_url="/api/docs", openapi_url="/api/openapi.json")
     root.mkdir(parents=True, exist_ok=True)
@@ -295,9 +319,10 @@ def create_dashboard_app(
     def info() -> dict[str, Any]:
         return {
             "recordings_dir": str(root.resolve()),
-            "can_analyze": app_factory is not None,
+            "can_analyze": bool(targets),
             "app": app_target,
             "reset": reset_target,
+            "apps": [{"pattern": t.pattern, "app": t.target} for t in targets],
             "verify_runs": verify_runs,
             "plugins": [r.prefix for r in routers or []],
         }
@@ -315,7 +340,8 @@ def create_dashboard_app(
                     "from": done["result"]["request_count"],
                     "to": len(done["result"]["minimal"]),
                 }})
-            out.append({"file": path.name, "modified": path.stat().st_mtime, "sessions": rows})
+            target = target_for(path.name)
+            out.append({"file": path.name, "modified": path.stat().st_mtime, "app": target and target.target, "sessions": rows})
         return out
 
     @api.put("/api/recordings/{name}")
@@ -353,10 +379,9 @@ def create_dashboard_app(
 
     @api.post("/api/recordings/{name}/sessions/{n}/analyze")
     def analyze(name: str, n: int, settings: AnalyzeSettings | None = Body(None)) -> dict[str, Any]:
-        if app_factory is None:
-            raise HTTPException(
-                409, "start the dashboard with --app (and --reset) to analyze recordings"
-            )
+        target = target_for(name)
+        if target is None:
+            raise HTTPException(409, f"no app to replay {name} against: start the dashboard with --app or --app-for")
         events = session(name, n)
         cfg = (settings or AnalyzeSettings()).model_dump()
         if cfg["verify_runs"] is None:
@@ -368,12 +393,12 @@ def create_dashboard_app(
         started = time.perf_counter()
         with replay_lock:
             try:
-                repro = find_minimal(Replayer(app_factory, reset=reset), events, **cfg)
+                repro = find_minimal(Replayer(target.factory, reset=target.reset), events, **cfg)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             except NotReproducible as exc:
                 raise HTTPException(422, f"could not reproduce: {exc}") from exc
-        source = regression_test_source(repro, app_target or "your.module:create_app", reset_target, name)
+        source = regression_test_source(repro, target.target or "your.module:create_app", target.reset_target, name)
         result = analysis_json(repro, requests_from_events(events), source)
         record = {"analyzed_at": time.time(), "seconds": round(time.perf_counter() - started, 3),
                   "settings": cfg, "salt": salt, "result": result}

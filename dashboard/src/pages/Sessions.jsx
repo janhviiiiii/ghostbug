@@ -116,7 +116,7 @@ export default function Sessions({ recordings, info, refresh }) {
           <div className="drop-icon hot" aria-hidden="true">⚗</div>
           <div>
             <strong>Make one in the Bug Lab</strong>
-            <div className="muted small">Design a shopping scenario, run it, and it appears here as <code>lab.jsonl</code>.</div>
+            <div className="muted small">Design a scenario for the shop or the cinema, run it, and it appears here.</div>
           </div>
         </Link>
       </div>
@@ -146,7 +146,7 @@ export default function Sessions({ recordings, info, refresh }) {
           <header className="file-head">
             <div>
               <h2 className="mono">{rec.file}</h2>
-              <span className="muted small">{rec.sessions.length} session(s) · changed {when(rec.modified)}</span>
+              <span className="muted small">{rec.sessions.length} session(s) · changed {when(rec.modified)}{rec.app && <> · replayed against <code>{rec.app.split(":")[0]}</code></>}</span>
             </div>
             <div className="row">
               <button className="btn btn-pill btn-danger" onClick={() => remove(rec.file)}>✕ Delete file</button>

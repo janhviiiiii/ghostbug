@@ -15,12 +15,13 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 | 5. Web dashboard (React + FastAPI) | done |
 | 6. Bug Lab, benchmark, upload, multi-page UI | done |
 | 7. Investigation settings, saved investigations, reports, live monitor | done |
+| 8. Second demo app (cinema tickets on SQLite), several apps per dashboard | done |
 
 ## Run the demo (one step)
 
 **Double-click `run-demo.bat`** in the project folder.
 
-It records the demo shop's crash, starts the dashboard and opens http://127.0.0.1:8001 in your browser.
+It records a crash in each demo app (the shop and the cinema), starts the dashboard and opens http://127.0.0.1:8001 in your browser.
 The home page explains the project; **Open the latest crash** and press **Start the investigation**,
 or go to the **Bug Lab** to write your own scenario. Keep the black window open while you use the dashboard;
 close it (or press Ctrl+C) to stop.
@@ -110,6 +111,20 @@ How it works:
 
 Requests that began after the failing request ended cannot have caused the failure, so they are left out. `--all-orders` ignores the recorded timing and treats every request as concurrent.
 
+## A second app: cinema tickets on SQLite
+
+`examples/ticket_app.py` shares nothing with the shop: it books cinema seats in an SQLite database. Two people want
+the same seat. Priya confirms and waits on the payment; Karan selects the seat, which still looks free, then confirms
+and the database refuses (`IntegrityError: UNIQUE constraint failed`). In arrival order the crash is hidden.
+
+```powershell
+uvicorn examples.ticket_app:app          # terminal 1
+python -m examples.ticket_client         # terminal 2, then stop the server
+ghostbug minimize recordings/tickets.jsonl --app examples.ticket_app:replay_app
+```
+
+There is no `--reset`: the factory gives each replay its own empty in-memory database, so `tickets.db` is never touched.
+
 ## Using it in your own app
 
 ```python
@@ -177,14 +192,19 @@ It has seven pages:
 | Home | `/` | The problem, an interactive pipeline (click a stage: what it does, input, output, file), live totals, a guide to the pages. |
 | Sessions | `/sessions` | Every recording and session; filter, search, sort; upload a `.jsonl` recording (checked line by line); delete one. |
 | Investigate | `/sessions/<file>/<n>` | One session as a story: overview radar, the crash, the live investigation (replay → reorder → shrink → verify), the minimal steps with a pytest test, and a timeline of every request. `?analyze=1` starts it on open. **Settings** (verification replays, max orders, replays per candidate, crashes needed) change the run; results are saved and shown again on the next visit; the answer can be downloaded as a Markdown or HTML report. |
-| Bug Lab | `/lab` | Dynamic input: build a shopping scenario step by step (shopper, action, item, quantity, "same time as previous"), add background traffic, switch the shop's two bugs on or off, run it, then investigate the recording. |
-| Live | `/live` | Watches a recording grow over Server-Sent Events: feed of requests, requests-per-second chart, active shoppers, and a crash alert that links to the investigation. *Live demo traffic* records a Bug Lab preset slowly into `live.jsonl`. |
-| Benchmark | `/benchmark` | Runs a suite of 8 scenarios end to end; live table, recorded-vs-minimal chart, pass rate, reduction, reliability; CSV export. `?run=1` starts it on open. |
+| Bug Lab | `/lab` | Dynamic input: build a scenario for the shop or the cinema step by step (app, user, action, item or seat, "same time as previous"), add background traffic, switch the app's two bugs on or off, run it, then investigate the recording. |
+| Live | `/live` | Watches a recording grow over Server-Sent Events: feed of requests, requests-per-second chart, active users, and a crash alert that links to the investigation. *Live demo traffic* records a Bug Lab preset slowly into `live.jsonl` (shop) or `tickets-live.jsonl` (cinema). |
+| Benchmark | `/benchmark` | Runs a suite of 12 scenarios from both apps end to end; live table, recorded-vs-minimal chart, pass rate, reduction, reliability; CSV export. `?run=1` starts it on open. |
 | Docs | `/docs` | Architecture, data flow, the algorithm, code map, recording format, REST API, commands, glossary. |
 
-The Bug Lab and Benchmark come from a plugin for the demo shop, `examples/lab.py`, added with `--lab examples.lab`
+The Bug Lab and Benchmark come from a plugin for the demo apps, `examples/lab.py`, added with `--lab examples.lab`
 (the demo launcher does this). The shop has two planted bugs: a frozen coupon discount (`AssertionError`,
-timing-dependent) and a quantity update on a missing item (`KeyError`).
+timing-dependent) and a quantity update on a missing item (`KeyError`). The cinema has two others: a seat booked
+twice (`IntegrityError`, timing-dependent) and a receipt for a cancelled booking (`TypeError`).
+
+One dashboard can serve several apps. `--app-for PATTERN APP [RESET]` replays recordings whose file name matches
+against another app (`--app-for "tickets*.jsonl" examples.ticket_app:replay_app`); `--app` handles the rest. Keep the
+name when you upload a recording, because the name picks the app.
 
 Saved investigations live next to the recordings in `.ghostbug/<file>.<n>.json`. Each is tied to its session by a
 fingerprint, so a result is never shown for a session that has changed since; deleting a recording deletes them too.

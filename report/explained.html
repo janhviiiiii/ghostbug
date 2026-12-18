@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>GhostBug, explained simply</title><style>
 @page{size:A4;margin:13mm 17mm}
-body{font:11pt/1.5 "Segoe UI",sans-serif;color:#10282a;margin:0}
+body{font:10.4pt/1.5 "Segoe UI",sans-serif;color:#10282a;margin:0}
 h1{font-size:25pt;margin:0 0 2mm;line-height:1.15}h2{font-size:15pt;margin:5.5mm 0 2mm;color:#1f6f72;break-after:avoid}
 p{margin:0 0 2.5mm}ul,ol{margin:0 0 3mm;padding-left:6mm}li{margin-bottom:1.2mm}
 code{font:9.5pt Consolas,monospace;background:#eaf3f2;padding:0 3px;border-radius:3px}
@@ -18,10 +18,11 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 <p>GhostBug is like CCTV plus a detective. It <b>records</b> every request to the app. When something crashes, it <b>replays</b> the recording, works out <b>which order</b> of requests causes the crash, <b>throws away</b> every request that doesn't matter, and gives you the few steps that do, plus a ready-made test.</p>
 
 <h2>The example bug (learn this one, it explains everything)</h2>
-<p>The demo app is a small shop. A shopper called ravi does this:</p>
+<p>The main demo app is a small shop. A shopper called ravi does this:</p>
 <ol><li>Adds a bag, ₹500.</li><li>Clicks <b>remove bag</b>. This is slow, because the shop checks with inventory first.</li><li>Almost immediately applies <b>SAVE50</b>. This is fast, so it finishes before the remove does.</li><li>Checks out.</li></ol>
 <p>The coupon saw a ₹500 cart and fixed the discount at ₹250. Then the bag disappeared. Checkout works out 0 − 250 = <span class="bad">−₹250, and crashes</span>.</p>
 <p><b>Why it hides:</b> the server log says "remove, then coupon". If you replay in that order, one at a time, the bag is already gone when the coupon runs, the discount is 0, and nothing crashes. The crash needs the coupon to take effect first.</p>
+<p><b>The second app</b> is a cinema with a real database. Priya is paying for seat A1. Karan selects A1 too, because it still looks free. Priya's booking is saved, then Karan confirms and the database crashes it: one seat can't be booked twice. Same kind of ghost, totally different app, and the GhostBug algorithms didn't change.</p>
 
 <h2>The five steps</h2>
 <table><tr><th>Step</th><th>What happens</th><th>In the race example</th><th>File</th></tr>
@@ -37,9 +38,9 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 <tr><td><b>Home</b></td><td>Introduction. Explains the problem and lets you click through the pipeline.</td></tr>
 <tr><td><b>Sessions</b></td><td>List of all recordings. One session = one run of the app. Upload and delete here too.</td></tr>
 <tr><td><b>Investigate</b></td><td>The main page. Press Start and watch the five steps run on one session. The answer, the test and the report download are at the bottom.</td></tr>
-<tr><td><b>Bug Lab</b></td><td>Make your own crash: choose steps, tick "same time as ↑" to create a race, add background traffic, switch the bugs on or off.</td></tr>
+<tr><td><b>Bug Lab</b></td><td>Make your own crash: pick the shop or the cinema, choose steps, tick "same time as ↑" to create a race, add background traffic, switch the bugs on or off.</td></tr>
 <tr><td><b>Live</b></td><td>Watch requests come in as they are recorded. A crash pops up an alert.</td></tr>
-<tr><td><b>Benchmark</b></td><td>Proof that it works. Runs 8 known cases: 8/8 passed, 95% of requests removed on average.</td></tr>
+<tr><td><b>Benchmark</b></td><td>Proof that it works. Runs 12 known cases from both apps: 12/12 passed, 95% of requests removed on average.</td></tr>
 <tr><td><b>Docs</b></td><td>The technical explanation, inside the app.</td></tr></table>
 
 <h2>Which folder is what</h2>
@@ -47,12 +48,12 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 <tr><td><code>src/ghostbug/</code></td><td>The actual tool. The algorithms are here. <code>cli.py</code> is the terminal version.</td></tr>
 <tr><td><code>src/ghostbug/dashboard/</code></td><td><code>server.py</code> is the backend the web pages talk to. <code>report.py</code> makes the downloadable report.</td></tr>
 <tr><td><code>dashboard/src/</code></td><td>The React code for the pages.</td></tr>
-<tr><td><code>examples/</code></td><td><code>shop_app.py</code> is the demo shop with two bugs planted on purpose. <code>lab.py</code> runs the Bug Lab and the benchmark cases.</td></tr>
-<tr><td><code>tests/</code></td><td>80 automated tests that check GhostBug itself.</td></tr>
-<tr><td><code>recordings/</code></td><td>Recorded traffic, as <code>.jsonl</code> files. No database is used.</td></tr>
+<tr><td><code>examples/</code></td><td><code>shop_app.py</code> is the shop and <code>ticket_app.py</code> the cinema, each with two bugs planted on purpose. <code>lab.py</code> runs the Bug Lab and the benchmark cases.</td></tr>
+<tr><td><code>tests/</code></td><td>97 automated tests that check GhostBug itself.</td></tr>
+<tr><td><code>recordings/</code></td><td>Recorded traffic, as <code>.jsonl</code> files. GhostBug itself needs no database.</td></tr>
 <tr><td><code>report/</code></td><td>The Word report, screenshots and videos.</td></tr></table>
 
-<h2 class="new">What happens when I press "Start the investigation"</h2>
+<h2>What happens when I press "Start the investigation"</h2>
 <ol><li>The React page sends the request to <code>server.py</code>.</li><li>The server loads that session from the recording file.</li><li>It calls <code>find_minimal()</code>, which does replay, reorder, shrink and verify.</li><li>The result is saved, so next time the page opens with the answer already there.</li><li>The page animates the steps and shows the answer.</li></ol>
 
 <h2>Three terms to know</h2>
@@ -61,12 +62,13 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 <li><b>Middleware:</b> code that sits between the user and the app, so it sees everything without changing the app.</li></ul>
 
 <h2>Showing it to someone</h2>
-<ol><li>Double-click <code>run-demo.bat</code>. The browser opens by itself. Keep the black window open.</li><li>Home: click <b>Open the latest crash</b>.</li><li>Press <b>Start the investigation</b>. Point out "No crash, the bug hides", then the swap that brings it back.</li><li>Show the 4 steps and the generated test.</li><li>Bug Lab: run "Change quantity of a removed item". It crashes. Switch that bug off and run again. No crash.</li><li>Finish on Benchmark for the numbers.</li></ol>
+<ol><li>Double-click <code>run-demo.bat</code>. The browser opens by itself. Keep the black window open.</li><li>Home: click <b>Open the latest crash</b>.</li><li>Press <b>Start the investigation</b>. Point out "No crash, the bug hides", then the swap that brings it back.</li><li>Show the 4 steps and the generated test.</li><li>Bug Lab: run "Change quantity of a removed item". It crashes. Switch that bug off and run again. No crash.</li><li>Still in Bug Lab: switch to <b>Cinema tickets</b> and run the seat race, to show it isn't made for one app.</li><li>Finish on Benchmark for the numbers.</li></ol>
 
 <h2>Questions I might get</h2>
 <div class="q"><b>Why not just read the logs?</b>Logs show what happened, but not which requests mattered or which order caused it. GhostBug finds that and proves it by crashing the app again.</div>
 <div class="q"><b>How do you know it's the same crash?</b>It must be the same request failing with the same type of error.</div>
 <div class="q"><b>Does it fix the bug?</b>No. It finds the exact steps and gives a test. The test fails while the bug exists and passes once I fix it.</div>
-<div class="q"><b>Are the bugs real?</b>They are planted in the demo shop on purpose, so I know the right answer and can check GhostBug against it.</div>
+<div class="q"><b>Does it only work on your shop?</b>No. The cinema app shares no code with it and uses a real SQLite database. The algorithms needed no changes.</div>
+<div class="q"><b>Are the bugs real?</b>The crashes are real errors, but I planted the bugs on purpose so I know the right answer. I haven't tried it on a production app yet.</div>
 <div class="q"><b>What can't it do?</b>It only reorders whole requests, not code inside one request. The app must be easy to reset between replays. And if very many requests overlap, it tries only a limited number of orders (100 by default).</div>
 </body></html>

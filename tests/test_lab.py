@@ -91,7 +91,7 @@ def test_lab_concurrent_steps_race(dash):
 
 def test_bug_switches_change_the_outcome(dash):
     c, _ = dash
-    assert c.put("/api/lab/bugs", json={"coupon": True, "qty": False}).json() == {"coupon": True, "qty": False}
+    assert c.put("/api/lab/bugs", json={"qty": False}).json() == {"coupon": True, "qty": False, "seat": True, "receipt": True}
     assert c.get("/api/lab/bugs").json()["qty"] is False
     run = c.post("/api/lab/run", json=scenario("qty-removed", noise=0)).json()
     assert not run["crashed"] and run["statuses"][-1] == 404

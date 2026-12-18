@@ -11,7 +11,7 @@ code { background: #eef5f4; padding: 1px 5px; border-radius: 4px; font: 13px Con
 pre { background: #0c1d1f; color: #cdeee9; padding: 16px; border-radius: 8px; overflow: auto; font: 12.5px/1.5 Consolas, monospace; }
 </style></head><body>
 <h1>GhostBug investigation: lab.jsonl, session 1</h1>
-<p>Investigated 2026-12-18 09:22:11.</p>
+<p>Investigated 2026-12-18 10:42:37.</p>
 <h2>Summary</h2>
 <table>
 <tr><th>Events recorded</th><td>133</td></tr>
@@ -31,7 +31,7 @@ pre { background: #0c1d1f; color: #cdeee9; padding: 16px; border-radius: 8px; ov
 <li>Trigger pair: #28 <code>/cart/ravi/coupon</code> before #27 <code>/cart/ravi/remove</code></li>
 </ul>
 <h2>Minimization (delta debugging)</h2>
-<p>35 → 4 requests in 34 replays (29 cache hits, 0.67 s).</p>
+<p>35 → 4 requests in 34 replays (29 cache hits, 0.51 s).</p>
 <h2>Steps to reproduce</h2>
 <ol>
 <li>POST /cart/ravi/add <code>{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}</code></li>
@@ -52,19 +52,19 @@ from ghostbug.replay import Failure, RecordedRequest, Replayer
 
 REQUESTS = [
     RecordedRequest(
-        seq=43, trace_id=&#x27;7e81557df5d5412b&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/add&#x27;,
+        seq=43, trace_id=&#x27;98773a6465464519&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/add&#x27;,
         query=&#x27;&#x27;, headers={&#x27;content-type&#x27;: &#x27;application/json&#x27;}, body=b&#x27;{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}&#x27;,
     ),
     RecordedRequest(
-        seq=80, trace_id=&#x27;3243d2b7df444327&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/coupon&#x27;,
+        seq=80, trace_id=&#x27;7c106302187f4458&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/coupon&#x27;,
         query=&#x27;&#x27;, headers={&#x27;content-type&#x27;: &#x27;application/json&#x27;}, body=b&#x27;{&quot;code&quot;:&quot;SAVE50&quot;}&#x27;,
     ),
     RecordedRequest(
-        seq=79, trace_id=&#x27;8b0c5b0e69e44829&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/remove&#x27;,
+        seq=79, trace_id=&#x27;64f92b6eadfc481e&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/remove&#x27;,
         query=&#x27;&#x27;, headers={&#x27;content-type&#x27;: &#x27;application/json&#x27;}, body=b&#x27;{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}&#x27;,
     ),
     RecordedRequest(
-        seq=102, trace_id=&#x27;d9869669f07e45c7&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/checkout&#x27;,
+        seq=102, trace_id=&#x27;1d7ae44710b647cb&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/checkout&#x27;,
         query=&#x27;&#x27;, headers={}, body=b&#x27;&#x27;,
     ),
 ]

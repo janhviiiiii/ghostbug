@@ -364,6 +364,11 @@ def load_data() -> dict:
     from ghostbug.recorder import load_events, split_sessions
     from ghostbug.replay import requests_from_events
 
+    seat = DATA / ".ghostbug" / "tickets-lab.jsonl.0.json"
+    info["seat_saved"] = json.loads(seat.read_text(encoding="utf-8")) if seat.exists() else None
+    info["seat_requests"] = []
+    if (DATA / "tickets-lab.jsonl").exists():
+        info["seat_requests"] = requests_from_events(split_sessions(load_events(DATA / "tickets-lab.jsonl"))[0])
     info["race_requests"] = []
     info["sample_lines"] = []
     lab = DATA / "lab.jsonl"
@@ -484,7 +489,8 @@ def front_matter(R: Report, info: dict) -> None:
     R.p("A seven-page React dashboard presents the whole pipeline: browsing and uploading recordings, an animated "
         "step-by-step investigation with adjustable settings, saved results and downloadable reports, a Bug Lab where "
         "scenarios with planted bugs can be designed and recorded, a live monitor that streams requests over Server-Sent "
-        "Events, and a benchmark that measures the tool on eight known cases.")
+        "Events, and a benchmark that measures the tool on twelve known cases from two unrelated demonstration applications: a shop that keeps its "
+        "data in memory and a cinema booking service that uses an SQLite database.")
     bench = (info.get("benchmark") or {}).get("tiles") or []
     btxt = ""
     if bench:
@@ -572,8 +578,10 @@ def ch_introduction(R: Report, info: dict) -> None:
         "the order of HTTP requests and the application state they change. The following are out of scope: bugs caused by "
         "thread interleavings *inside* a single request, bugs that depend on external systems that cannot be reset between "
         "replays (such as a shared production database), and distributed systems made of many services.")
-    R.p("A demonstration shop application with two planted bugs is included so that every feature can be shown and "
-        "tested end to end.")
+    R.p("Two demonstration applications are included so that every feature can be shown and tested end to end: a "
+        "shop that keeps its data in memory, and a cinema ticket booking service that stores it in an SQLite database. Each "
+        "has two planted bugs. The second application shares no code with the first, and checks that GhostBug is not tied "
+        "to one program.")
     R.h2("Methodology")
     R.p("The project was developed incrementally in six modules. Each module was completed with its own automated tests "
         "before the next one began:")
@@ -583,7 +591,7 @@ def ch_introduction(R: Report, info: dict) -> None:
         ("3", "Ordering search", "happens-before relation, nearest-first search, trigger pairs, `ghostbug orders`"),
         ("4", "Minimization", "ddmin, `find_minimal` pipeline, verification, regression test generator, `ghostbug minimize`"),
         ("5", "Web dashboard", "FastAPI JSON API and React single-page application"),
-        ("6", "Lab and evaluation", "Bug Lab plugin, benchmark, uploads, saved investigations, reports, live monitor"),
+        ("6", "Lab and evaluation", "Bug Lab plugin, two demo applications, benchmark, uploads, saved investigations, reports, live monitor"),
     ], "Development modules", widths=[0.7, 1.5, 3.8])
     R.h2("Organisation of the Report")
     R.p("Chapter 2 surveys the related work. Chapter 3 specifies the requirements. Chapter 4 presents the system design "
@@ -713,7 +721,8 @@ def ch_srs(R: Report, info: dict) -> None:
     R.h2("Assumptions and Constraints")
     R.bullets([
         "The application can be created afresh for each replay (a factory function) and any global state can be reset.",
-        "Calls to slow external services can be stubbed out during replay (the demo shop sets its inventory latency to zero).",
+        "Calls to slow external services can be stubbed out during replay (the demo shop sets its inventory latency to zero, the cinema its payment latency).",
+        "When one dashboard serves recordings of several applications, the recording’s file name tells which application to replay it against (`--app-for`).",
         "Timestamps are taken with a high-resolution monotonic counter (`perf_counter_ns`) so that quick requests are ordered correctly on Windows.",
     ])
 
@@ -756,7 +765,7 @@ def ch_design(R: Report, info: dict) -> None:
     R.h2("Activity Diagram")
     R.figure(DIAGRAMS / "activity.png", "Activity diagram of the investigation algorithm")
     R.h2("Data Design")
-    R.p("GhostBug needs no database. A recording is a plain JSON Lines file: each line is one event. Sequence numbers "
+    R.p("GhostBug itself needs no database. A recording is a plain JSON Lines file: each line is one event. Sequence numbers "
         "start at 1 each time a recorder is created, so a file can hold several sessions. A saved investigation is a JSON file "
         "stored next to the recordings in a hidden `.ghostbug` folder and tied to its session by a fingerprint (Figure 4.8).")
     R.figure(DIAGRAMS / "data.png", "Data design of recordings and saved investigations")
@@ -932,7 +941,8 @@ while len(current) >= 2:
         "all reveal animations, a single `requestAnimationFrame`-throttled scroll loop shared by the progress bar and the "
         "scan bar, and DOM updates through refs instead of React state for animations that change every frame. The Live "
         "page keeps incoming events in a ref and renders them in batches every 250 ms.")
-    R.h2("Bug Lab Plugin and Demo Shop")
+    R.h2("Bug Lab Plugin and Demo Applications")
+    R.h3("The shop")
     R.p("The demo shop (`examples/shop_app.py`) has two planted bugs that can be switched off to run the fixed code:")
     R.code('''@app.post("/cart/{user}/coupon")
 def apply_coupon(user: str, body: Coupon):
@@ -947,18 +957,41 @@ def checkout(user: str):
         cart["discount"] = int(subtotal(cart) * cart["rate"])   # the fix
     total = subtotal(cart) - cart["discount"]
     assert total >= 0, f"negative total {total} for {user}"''', "Listing 5.6: The planted coupon bug and its fix")
-    R.p("Removing an item first waits for a simulated inventory service. If a *remove* and a *coupon* request are sent "
+    R.h3("The cinema")
+    R.p("The second application (`examples/ticket_app.py`) sells cinema seats. Seats, selections, bookings and payments are "
+        "tables in an SQLite database, and a seat can be booked only once because `bookings.seat` is `UNIQUE`. Its first bug "
+        "is a check that is not repeated: *select* verifies that the seat is free, but *confirm* does not look again.")
+    R.code('''@app.post("/tickets/{user}/confirm")
+async def confirm(user: str):
+    await asyncio.sleep(PAYMENT_LATENCY)  # take the payment first
+    with database.transaction() as db:
+        ...
+        if not BUGS["seat"] and db.execute(
+                "SELECT 1 FROM bookings WHERE seat = ?", (chosen["seat"],)).fetchone():
+            raise HTTPException(409, "someone else just booked this seat; payment returned")   # the fix
+        # BUG "seat": the seat was free when it was selected, but that may no longer be true.
+        booking = db.execute("INSERT INTO bookings (user, seat) VALUES (?, ?)",
+                             (user, chosen["seat"])).lastrowid''', "Listing 5.7: The planted seat bug and its fix")
+    R.p("The second bug is in the receipt: cancelling deletes the booking but keeps the payment, and the receipt assumes "
+        "that the booking of a payment always exists, which raises a `TypeError`. For a replay, the factory "
+        "`replay_app` gives every run its own empty in-memory database, so the real database file is never touched and no "
+        "reset function is needed. The capture, replay, ordering and minimization modules were not changed to support this "
+        "application. Only the dashboard gained an option, `--app-for`, that chooses the application by the recording’s "
+        "file name.")
+    R.h3("The Bug Lab")
+    R.p("In the shop, removing an item first waits for a simulated inventory service. If a *remove* and a *coupon* request are sent "
         "almost together, the coupon can be applied before the removal takes effect even though the removal arrived first. "
         "This is the race that the ordering search uncovers. The Bug Lab (`examples/lab.py`) runs scenarios through an "
-        "in-process client with a recorder attached. It mixes in seeded background traffic from other shoppers, runs "
+        "in-process client with a recorder attached. It mixes in seeded background traffic from other users, runs "
         "steps marked “same time as previous” in parallel threads, and also offers a background *live demo* that writes "
-        "to `live.jsonl` slowly enough to watch.")
+        "to `live.jsonl` (shop) or `tickets-live.jsonl` (cinema) slowly enough to watch.")
     R.h2("Command-Line Interface")
     R.table(["Command", "What it does"], [
         ("ghostbug replay FILE --app M:F --runs N -v", "Replay a session N times and print the reproduction rate"),
         ("ghostbug orders FILE --app M:F --max-orders K", "Search request orders and print failing orders and trigger pairs"),
         ("ghostbug minimize FILE --app M:F --emit-test test_x.py", "Run the whole pipeline and write the regression test"),
         ("ghostbug dashboard --dir recordings --app M:F --lab examples.lab", "Start the dashboard with analysis and the Bug Lab"),
+        ('ghostbug dashboard … --app-for "tickets*.jsonl" M:F', "Also replay recordings with matching names against another application"),
     ], "CLI commands", widths=[3.0, 3.0], size=10)
 
 
@@ -974,7 +1007,7 @@ def ch_pages(R: Report, info: dict) -> None:
         ("Investigate", "/sessions/{file}/{n}", "Runs and explains an investigation; report and test", "pages/Investigate.jsx"),
         ("Bug Lab", "/lab", "Design, record and investigate scenarios with planted bugs", "pages/Lab.jsx, examples/lab.py"),
         ("Live", "/live", "Watch requests arrive in real time; crash alerts", "pages/Live.jsx"),
-        ("Benchmark", "/benchmark", "Measure GhostBug on eight known cases", "pages/Benchmark.jsx"),
+        ("Benchmark", "/benchmark", "Measure GhostBug on twelve known cases in two applications", "pages/Benchmark.jsx"),
         ("Docs", "/docs", "Architecture, algorithm, file format, API, glossary", "pages/Docs.jsx"),
     ], "Pages of the dashboard", widths=[0.9, 1.4, 2.4, 1.3], size=10)
 
@@ -1048,13 +1081,14 @@ def ch_pages(R: Report, info: dict) -> None:
     R.figure(S("13-request-drawer.png"), "Request detail drawer for the crashing checkout request")
 
     R.h2("Bug Lab Page")
-    R.p("**Purpose.** Provides dynamic input: the user writes a scenario and GhostBug records it against the demo shop, "
-        "so the whole pipeline can be tried without writing code.")
+    R.p("**Purpose.** Provides dynamic input: the user writes a scenario and GhostBug records it against one of the two "
+        "demo applications, so the whole pipeline can be tried without writing code.")
     R.bullets([
-        "**Presets** load ready-made scenarios: *Coupon, then remove*; *The ghost: remove races a coupon*; *Change quantity of a removed item*; *Two shoppers, two bugs*; and *Healthy shopping (no bug)*.",
-        "**Scenario editor.** Each step has a user, an action (add item, remove item, apply coupon, set quantity, checkout), an item and quantity. *Same time as ↑* sends the step concurrently with the previous one. Steps can be moved or deleted. After a run, each step shows the status it received.",
+        "**App** switches between the shop and the cinema. The presets, actions, users and bug switches change with it.",
+        "**Presets** load ready-made scenarios. For the shop: *Coupon, then remove*; *The ghost: remove races a coupon*; *Change quantity of a removed item*; *Two shoppers, two bugs*; and *Healthy shopping (no bug)*. For the cinema: *The ghost: two people, one seat*; *Same seat, one after the other*; *Receipt of a cancelled booking*; and *Healthy booking (no bug)*.",
+        "**Scenario editor.** Each step has a user, an action (add item, remove item, apply coupon, set quantity and check out in the shop; select seat, confirm, cancel and open receipt in the cinema), and the item or seat. *Same time as ↑* sends the step concurrently with the previous one. Steps can be moved or deleted. After a run, each step shows the status it received.",
         "**How it will be sent** previews the steps in order, grouping concurrent ones.",
-        "**Traffic.** A slider adds background requests from other shoppers, a seed makes that traffic repeatable, and *Slow inventory* delays removals so that concurrent steps can overtake them.",
+        "**Traffic.** A slider adds background requests from other users, a seed makes that traffic repeatable, and *Slow inventory* (or *Slow payment* in the cinema) delays that request so that concurrent steps can overtake them.",
         "**Bug switches** turn each planted bug on or off and show the faulty line of code, so the user can confirm that a fix makes the crash disappear.",
         "**Run and record** posts the scenario to `/api/lab/run`; the result card states whether it crashed, how many requests were recorded, and offers *Investigate this crash*.",
     ])
@@ -1062,6 +1096,7 @@ def ch_pages(R: Report, info: dict) -> None:
     R.figure(S("17-lab-result.png"), "Bug Lab after recording a crashing scenario")
     R.figure(S("18-lab-bug-off.png"), "Bug switches with the quantity bug switched off", width=3.0)
     R.figure(S("19-lab-result-ok.png"), "The same scenario with the bug switched off no longer crashes")
+    R.figure(S("41-lab-tickets.png"), "Bug Lab with the cinema application selected")
 
     R.h2("Live Page")
     R.p("**Purpose.** Shows a recording as it grows, which is how GhostBug would be used next to a running server. The "
@@ -1071,16 +1106,16 @@ def ch_pages(R: Report, info: dict) -> None:
         "**Live demo traffic** starts a background run of a Bug Lab preset at a chosen pace, so there is something to watch without starting another server.",
         "**Tiles** show requests seen, requests per second, refused requests (4xx) and crashes (5xx).",
         "**Crash alerts** appear the moment a crash is recorded, with *Investigate now* linking to that session.",
-        "**Requests as they arrive** is a scrolling feed of the latest 80 requests; **Requests per second** is a 60-second chart with crash markers; **Who is shopping** shows the active users.",
+        "**Requests as they arrive** is a scrolling feed of the latest 80 requests; **Requests per second** is a 60-second chart with crash markers; **Who is active** shows the active users.",
     ])
     R.figure(S("29-live-waiting.png"), "Live page waiting for traffic")
     R.figure(S("30-live-streaming.png"), "Live page while demo traffic streams in")
     R.figure(S("31-live-crash-alert.png"), "A crash alert on the Live page")
 
     R.h2("Benchmark Page")
-    R.p("**Purpose.** Evaluates GhostBug objectively. Each of eight cases records a known scenario buried in background "
+    R.p("**Purpose.** Evaluates GhostBug objectively. Each of twelve cases, eight from the shop and four from the cinema, records a known scenario buried in background "
         "traffic and runs the full pipeline on it. A case passes when GhostBug finds a minimal sequence that crashes in every "
-        "verification replay, or, for the healthy case, when nothing crashes. The traffic multiplier (×0.5, ×1, ×2) scales the "
+        "verification replay, or, for the healthy cases, when nothing crashes. The traffic multiplier (×0.5, ×1, ×2) scales the "
         "background noise. Results can be exported as CSV, and `?run=1` in the URL starts the run immediately.")
     R.figure(S("33-benchmark-running.png"), "Benchmark while running")
     R.figure(S("35-benchmark-chart.png"), "Recorded versus minimal requests per case")
@@ -1137,7 +1172,7 @@ def ch_testing(R: Report, info: dict) -> None:
     R.h2("Testing Strategy")
     R.p("Testing was done at three levels. **Unit tests** check each algorithm in isolation with small, hand-made "
         "inputs, for example ddmin on a list where the failure needs two specific elements. **Integration tests** "
-        "exercise the library against the demo shop through the real middleware and replayer, and the dashboard API "
+        "exercise the library against both demo applications through the real middleware and replayer, and the dashboard API "
         "through FastAPI’s `TestClient`. **System evaluation** is the benchmark, which runs the complete pipeline on "
         "recorded scenarios. The user interface was exercised in Microsoft Edge by the "
         "Playwright capture script, which opens and operates every page.")
@@ -1153,6 +1188,7 @@ def ch_testing(R: Report, info: dict) -> None:
         "tests/test_minimize.py": "ddmin properties, find_minimal, unreproducible and healthy recordings, regression test generation, CLI",
         "tests/test_dashboard.py": "API: listing, session detail, analysis, error cases, serving the web page",
         "tests/test_lab.py": "Bug Lab presets, scenarios, concurrency, bug switches, uploads and deletion",
+        "tests/test_tickets.py": "the cinema application: SQLite storage, both bugs and fixes, hidden race found and shrunk, one dashboard for two applications",
         "tests/test_investigations.py": "settings, saved results across restarts, fingerprints, reports, live SSE stream",
     }
     R.h2("Automated Test Suite")
@@ -1181,6 +1217,9 @@ def ch_testing(R: Report, info: dict) -> None:
         ('Result survives restart', 'test_investigation_is_saved_and_survives_restart', 'a new server returns the saved result'),
         ('Report download', 'test_reports_download', 'Markdown and HTML with steps'),
         ('Live stream', 'test_live_stream_reports_new_events', 'request, response and exception events arrive'),
+        ('Second application: hidden race', 'test_race_is_hidden_then_found_and_shrunk', 'IntegrityError reproduced with 4 requests'),
+        ('Second application: after the fix', 'test_race_is_gone_once_fixed', 'reported as not reproducible'),
+        ('Two applications, one dashboard', 'test_dashboard_replays_each_recording_against_its_own_app', 'each recording uses its own application'),
         ('Bug switched off', 'test_bug_switches_change_the_outcome', 'no crash; 404 instead'),
     ]
     known = {t.split("::", 1)[1].split("[")[0] for t in info.get("test_ids", [])}
@@ -1205,7 +1244,7 @@ def ch_testing(R: Report, info: dict) -> None:
         tiles = b.get("tiles") or []
         if tiles:
             R.p("Summary: " + "; ".join(tile_text(t) for t in tiles) + ".")
-    R.p("Every case passed. The two *ghost* cases are the important ones: their crash does not happen when the recording "
+    R.p("Every case passed, in both applications. The four *ghost* cases (two in the shop, two in the cinema) are the important ones: their crash does not happen when the recording "
         "is replayed in order, so a plain replay tool would report “cannot reproduce”. GhostBug found the failing order "
         "after trying two orders and then reduced the noise around it. The quantity bug reduces to a single request "
         "because setting the quantity of an item that is not in the cart crashes regardless of what came before. This "
@@ -1249,11 +1288,33 @@ def ch_results(R: Report, info: dict) -> None:
         R.p("The trigger pair is the remove and the coupon request: in the recorded order (remove first) the checkout "
             "succeeds, and with only those two swapped it crashes. The developer now knows both the minimal input and the "
             "exact ordering condition, and has a regression test that will pass once the discount is recomputed at checkout.")
+    seat = (info.get("seat_saved") or {}).get("result")
+    R.h2("Second Case Study: Two People, One Seat")
+    if seat:
+        o, d, v = seat["ordering"], seat["ddmin"], seat["verification"]
+        R.p("To check that the result is not specific to the shop, the same procedure was applied to the cinema application, "
+            f"which stores its data in SQLite. The preset *The ghost: two people, one seat* recorded {seat['request_count']} requests. "
+            "Priya selects seat A1 and confirms; while her payment is being taken, Karan selects the same seat, which still "
+            "looks free. Her booking is stored first, and when Karan confirms, the database rejects a second booking of the "
+            "seat and the request crashes with `IntegrityError: UNIQUE constraint failed: bookings.seat`.")
+        R.figure(SCREENS / "42-tickets-crash.png", "The crash recorded in the cinema application")
+        R.p("Replayed in arrival order the crash disappears, because Karan’s selection then comes after Priya’s booking "
+            f"and is politely refused. GhostBug found the failing order after trying {o['tries']} orders ({o['distance']} swap from the "
+            f"recording), reduced the session to {d['to']} requests in {d['replays']} replays, and the result crashed in "
+            f"{v['reproduced']} of {v['runs']} verification replays. The minimal reproduction is:")
+        steps = []
+        for i in seat["minimal"]:
+            r = info["seat_requests"][i]
+            steps.append(f"`{r.method} {r.path}` {(r.body or b'').decode('utf-8', 'ignore')}")
+        R.steps(steps)
+        R.figure(SCREENS / "43-tickets-answer.png", "GhostBug’s answer for the cinema application")
+        R.p("The two applications differ in domain, storage and type of failure (an assertion in Python code and a database "
+            "constraint). The analysis engine treated both the same way and needed no changes.")
     R.h2("Achievement of Objectives")
     R.table(["Objective", "Outcome"], [
         ("Capture with minimal intrusion", "One `add_middleware` line; events flushed per line; secrets redacted"),
         ("Deterministic replay", "In-process ASGI replay against a fresh app; same-failure matching"),
-        ("Order-dependent bugs", "Happens-before + nearest-first search found the hidden race in both ghost cases"),
+        ("Order-dependent bugs", "Happens-before + nearest-first search found the hidden race in all four ghost cases, across two applications"),
         ("Minimization", "Mean reduction above 90% on the benchmark; results are 1-minimal"),
         ("Reliability measure", "Every minimal sequence crashed in 20/20 verification replays"),
         ("Actionable output", "Plain-language steps, Markdown/HTML report, pytest regression test"),
@@ -1262,6 +1323,8 @@ def ch_results(R: Report, info: dict) -> None:
     R.h2("Limitations")
     R.bullets([
         "Only the order of whole requests is explored; races between threads inside one request are not.",
+        "Both demonstration applications were written for this project and their bugs were planted, so that the right "
+        "answer is known. GhostBug has not yet been evaluated on bugs from production systems.",
         "Replays need a way to create a fresh application and reset its state; applications that depend on external "
         "databases need a test database or stubs.",
         "The number of valid orders grows quickly with the number of concurrent requests; the search is bounded by "
@@ -1285,6 +1348,7 @@ def ch_conclusion(R: Report, info: dict) -> None:
         "measurable evaluation of its own claims.")
     R.h2("Future Scope")
     R.bullets([
+        "**Evaluation on real bugs:** apply GhostBug to reported concurrency bugs in open-source FastAPI applications.",
         "**More frameworks:** integrations for Django (ASGI) and Flask (WSGI).",
         "**State snapshots:** record database changes alongside requests to replay applications that use a real database.",
         "**Smarter search:** prioritise swaps between requests that touch the same resource (same user or path), and use random sampling for very large sessions.",
@@ -1332,8 +1396,8 @@ py -3.12 -m venv .venv
 .\\.venv\\Scripts\\Activate.ps1
 pip install -e ".[dev]"
 pytest                                   # run the test suite''')
-    R.p("**Run the demo.** Double-click `run-demo.bat` (or run `python -m examples.demo`). It records the demo shop’s "
-        "crash, starts the dashboard with the Bug Lab, and opens http://127.0.0.1:8001. Keep the window open while using the "
+    R.p("**Run the demo.** Double-click `run-demo.bat` (or run `python -m examples.demo`). It records a "
+        "crash in each demo application, starts the dashboard with the Bug Lab, and opens http://127.0.0.1:8001. Keep the window open while using the "
         "dashboard.", align="l")
     R.p("**Investigate a crash.**", align="l")
     R.steps([
@@ -1344,12 +1408,12 @@ pytest                                   # run the test suite''')
     ])
     R.p("**Design your own scenario.**", align="l")
     R.steps([
-        "Open **Bug Lab**, pick a preset or add steps; tick *same time as ↑* to send a step together with the previous one.",
-        "Choose the amount of background traffic and whether inventory is slow.",
+        "Open **Bug Lab**, choose the shop or the cinema, pick a preset or add steps; tick *same time as ↑* to send a step together with the previous one.",
+        "Choose the amount of background traffic and whether the slow service (inventory or payment) is on.",
         "Press **Run and record**; if it crashes, press **Investigate this crash**.",
         "Switch a bug off and run again to confirm that the fixed code no longer crashes.",
     ])
-    R.p("**Watch live traffic.** Open **Live**, choose `live.jsonl`, pick a preset under *Live demo traffic* and press "
+    R.p("**Watch live traffic.** Open **Live**, pick a preset under *Live demo traffic* and press "
         "**Start**. Requests appear as they are recorded; a crash raises an alert with *Investigate now*.", align="l")
     R.p("**Use GhostBug in your own FastAPI application.**", align="l")
     R.code('''from ghostbug import Recorder
@@ -1366,8 +1430,9 @@ ghostbug dashboard --dir recordings --app myapp:create_app --reset myapp:reset''
         ("01-tour-of-the-pages.webm", "A tour of all pages, scrolling each one (shows the scan bar, animations and page guide)."),
         ("02-bug-lab-to-answer.webm", "Bug Lab: choosing the race preset, recording it, investigating, and reading the answer and report."),
         ("03-live-monitor-crash.webm", "Live page: starting demo traffic, watching requests stream in, the crash alert and *Investigate now*."),
-        ("04-benchmark-run.webm", "Benchmark: running all eight cases and the resulting chart and table."),
+        ("04-benchmark-run.webm", "Benchmark: running all twelve cases and the resulting chart and table."),
         ("05-scan-bar.webm", "Close-up of the scan bar as the page scrolls to the crash and back to the top."),
+        ("06-second-app-seat-race.webm", "The cinema application: recording the race for one seat in the Bug Lab and investigating it."),
     ]
     rows = []
     for name, what in vids:
@@ -1406,9 +1471,10 @@ ghostbug dashboard --dir recordings --app myapp:create_app --reset myapp:reset''
 │       └── static/            built React application
 ├── dashboard/src/             React source (pages, components, motion, router)
 ├── examples/
-│   ├── shop_app.py            demo shop with planted bugs
+│   ├── shop_app.py            demo shop (in memory) with planted bugs
+│   ├── ticket_app.py          demo cinema (SQLite) with planted bugs
 │   ├── lab.py                 Bug Lab plugin, presets, benchmark, live demo
-│   ├── busy_client.py, race_client.py, demo.py
+│   ├── busy_client.py, race_client.py, ticket_client.py, demo.py
 ├── tests/                     pytest suite
 ├── report/                    capture.py, diagrams.html, build_report.py, media/
 ├── run-demo.bat               one-click demo

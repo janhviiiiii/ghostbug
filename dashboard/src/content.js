@@ -6,10 +6,10 @@ export const PIPELINE = [
     id: "app",
     name: "App",
     title: "Your web app runs as usual",
-    what: "Real users (or the Bug Lab) send requests to a FastAPI app. In the demo it is a small shop: add to cart, remove, apply a coupon, change quantity, check out. Two bugs are planted in it.",
+    what: "Real users (or the Bug Lab) send requests to a FastAPI app. There are two demo apps: a small shop, and a cinema that books seats in an SQLite database. Two bugs are planted in each.",
     input: "HTTP requests from users",
     output: "requests passing through GhostBug's middleware",
-    files: ["examples/shop_app.py"],
+    files: ["examples/shop_app.py", "examples/ticket_app.py"],
     page: ["Bug Lab", "/lab"],
   },
   {
@@ -97,19 +97,19 @@ export const PAGE_GUIDE = [
   {
     to: "/lab",
     name: "Bug Lab",
-    does: "Dynamic input: design your own shopping scenario, run it against the demo shop, then investigate the recording.",
-    parts: ["Presets to start from", "Step editor: shopper, action, item, quantity, 'at the same time'", "Background traffic (noise) and seed", "Bug switches: run the buggy or the fixed code"],
+    does: "Dynamic input: design your own scenario for the shop or the cinema, run it, then investigate the recording.",
+    parts: ["Two demo apps, with presets for each", "Step editor: user, action, item or seat, 'at the same time'", "Background traffic (noise) and seed", "Bug switches: run the buggy or the fixed code"],
   },
   {
     to: "/live",
     name: "Live",
     does: "Real-time monitor: requests stream in as the app handles them; a crash raises an alert that links to its investigation.",
-    parts: ["Watch any recording file (server-sent events)", "Feed of requests with status and timing", "Requests-per-second chart and shopper list", "Start paced demo traffic from a Bug Lab scenario"],
+    parts: ["Watch any recording file (server-sent events)", "Feed of requests with status and timing", "Requests-per-second chart and active users", "Start paced demo traffic from a Bug Lab scenario"],
   },
   {
     to: "/benchmark",
     name: "Benchmark",
-    does: "Evaluation: runs a suite of scenarios end to end and measures how well GhostBug does.",
+    does: "Evaluation: runs scenarios from two unrelated apps end to end and measures how well GhostBug does.",
     parts: ["Live results table", "Recorded vs minimal requests, per case", "Averages: reduction, time, reliability", "Export the results as CSV"],
   },
   {
@@ -133,10 +133,11 @@ export const CODE_MAP = [
   ["Dashboard", "src/ghostbug/dashboard/report.py", "Turns a saved investigation into a Markdown or standalone HTML report."],
   ["Dashboard", "dashboard/src/", "React web page (this one). Built into src/ghostbug/dashboard/static."],
   ["Demo", "examples/shop_app.py", "The demo shop with two planted bugs and on/off switches for them."],
+  ["Demo", "examples/ticket_app.py", "A cinema that books seats in SQLite, with two planted bugs. Shares nothing with the shop."],
   ["Demo", "examples/lab.py", "Bug Lab plugin: scenarios, bug switches, runs a scenario and records it."],
-  ["Demo", "examples/busy_client.py", "Background traffic generator (other shoppers) used to bury the bug."],
+  ["Demo", "examples/busy_client.py · ticket_client.py", "Background traffic for each app, used to bury the bug."],
   ["Demo", "examples/demo.py · run-demo.bat", "One-command launcher: records a demo crash and opens this dashboard."],
-  ["Tests", "tests/", "pytest suite covering capture, replay, ordering, minimization, dashboard and lab."],
+  ["Tests", "tests/", "pytest suite covering capture, replay, ordering, minimization, dashboard, lab and the second app."],
 ];
 
 export const API_ROUTES = [
@@ -150,9 +151,9 @@ export const API_ROUTES = [
   ["GET", "/api/recordings/{file}/sessions/{n}/report?fmt=html|md", "Download the investigation as an HTML or Markdown report."],
   ["GET", "/api/live/{file}", "Server-sent events: new events of a recording as they are written."],
   ["GET", "/api/lab/scenarios", "Bug Lab presets and the benchmark suite."],
-  ["GET · PUT", "/api/lab/bugs", "Read or set the demo shop's bug switches."],
-  ["POST", "/api/lab/run", "Run a scenario against the shop and record it into lab.jsonl."],
-  ["GET · POST", "/api/lab/live", "Start paced demo traffic into live.jsonl in the background, or read its state."],
+  ["GET · PUT", "/api/lab/bugs", "Read or set the demo apps' bug switches."],
+  ["POST", "/api/lab/run", "Run a scenario against a demo app and record it into lab.jsonl or tickets-lab.jsonl."],
+  ["GET · POST", "/api/lab/live", "Start paced demo traffic into live.jsonl or tickets-live.jsonl in the background, or read its state."],
 ];
 
 export const GLOSSARY = [

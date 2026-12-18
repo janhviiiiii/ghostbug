@@ -1,4 +1,4 @@
-/* Bug Lab: write a shopping scenario, run it against the demo shop (recorded by GhostBug), then investigate it.
+/* Bug Lab: write a scenario for one of the two demo apps, run it (recorded by GhostBug), then investigate it.
    Talks to the Lab plugin (examples/lab.py) at /api/lab. */
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
@@ -12,9 +12,28 @@ const ACTIONS = {
   coupon: { label: "apply coupon", path: "coupon", code: true },
   qty: { label: "set quantity", path: "qty", item: true, qty: true },
   checkout: { label: "check out", path: "checkout" },
+  select: { label: "select seat", path: "select", seat: true },
+  confirm: { label: "confirm & pay", path: "confirm" },
+  cancel: { label: "cancel booking", path: "cancel" },
+  receipt: { label: "open receipt", path: "receipt", method: "GET" },
 };
 const ITEMS = { pen: 20, notebook: 60, bag: 500 };
-const USERS = ["ravi", "meera", "sam"];
+const SEATS = ["A1", "A2", "A3", "B1", "B2"];
+
+const APPS = {
+  shop: {
+    name: "Shop", store: "data kept in memory", path: "cart", users: ["ravi", "meera", "sam"],
+    actions: ["add", "remove", "coupon", "qty", "checkout"], bugs: ["coupon", "qty"], start: "coupon-race",
+    who: "shopper", noise: "Other shoppers (asha, bilal, chen…) browsing at random around your steps.",
+    slow: "Slow inventory", slowNote: "Removing an item waits 250 ms on inventory, so steps sent at the same time can overtake it.",
+  },
+  tickets: {
+    name: "Cinema tickets", store: "data kept in SQLite", path: "tickets", users: ["priya", "karan", "sam"],
+    actions: ["select", "confirm", "cancel", "receipt"], bugs: ["seat", "receipt"], start: "seat-race",
+    who: "customer", noise: "Other customers (asha, bilal, chen…) booking seats in other rows around your steps.",
+    slow: "Slow payment", slowNote: "Confirming waits 250 ms on the payment, so steps sent at the same time can overtake it.",
+  },
+};
 
 const BUG_INFO = {
   coupon: {
@@ -31,14 +50,31 @@ const BUG_INFO = {
     buggy: 'old = items[item]      # KeyError',
     fixed: 'old = items.get(item)  # → 404',
   },
+  seat: {
+    name: "Seat booked twice",
+    error: "IntegrityError: UNIQUE constraint failed",
+    story: "Selecting a seat checks that it is free; confirming does not check again. If two people selected it, the second confirm breaks the database's UNIQUE rule.",
+    buggy: "INSERT INTO bookings    -- UNIQUE fails",
+    fixed: "SELECT … then INSERT    -- taken → 409",
+  },
+  receipt: {
+    name: "Receipt of a cancelled booking",
+    error: "TypeError: 'NoneType' object",
+    story: "Cancelling deletes the booking but keeps the payment. The receipt starts from the payment and assumes the booking is still there.",
+    buggy: 'booking["seat"]         # None',
+    fixed: "if booking is None: …   # “cancelled”",
+  },
 };
 
-const blank = () => ({ user: "ravi", action: "add", item: "bag", qty: 1, code: "SAVE50", together: false });
+const blank = (app = "shop") => ({
+  user: APPS[app].users[0], action: APPS[app].actions[0], item: "bag", qty: 1, code: "SAVE50", seat: "A1", together: false,
+});
 
 export default function Lab({ info, refresh }) {
+  const [app, setApp] = useState(() => (new URLSearchParams(location.search).get("app") === "tickets" ? "tickets" : "shop"));
   const [presets, setPresets] = useState([]);
   const [presetId, setPresetId] = useState(null);
-  const [steps, setSteps] = useState([blank()]);
+  const [steps, setSteps] = useState(() => [blank(app)]);
   const [noise, setNoise] = useState(30);
   const [seed, setSeed] = useState(1);
   const [slow, setSlow] = useState(true);
@@ -54,24 +90,33 @@ export default function Lab({ info, refresh }) {
     if (!available) return;
     api.lab.scenarios().then((d) => {
       setPresets(d.presets);
-      load(d.presets.find((p) => p.id === "coupon-race") ?? d.presets[0]);
+      load(d.presets.find((p) => p.id === APPS[app].start) ?? d.presets[0]);
     }, (e) => setError(e.message));
     api.lab.bugs().then(setBugs, () => {});
   }, [available]);
 
   function load(p) {
+    setApp(p.app);
     setPresetId(p.id);
-    setSteps(p.steps.map((s) => ({ ...blank(), ...s })));
+    setSteps(p.steps.map((s) => ({ ...blank(p.app), ...s })));
     setNoise(p.noise);
     setSeed(p.seed);
     setSlow(p.slow_inventory);
     setResult(null);
   }
 
+  function pickApp(name) {
+    const p = presets.find((x) => x.id === APPS[name].start);
+    if (p) return load(p);
+    setApp(name);
+    setSteps([blank(name)]);
+    setResult(null);
+  }
+
   const edit = (i, patch) => { setPresetId(null); setSteps((ss) => ss.map((s, j) => (j === i ? { ...s, ...patch } : s))); };
   const move = (i, d) => { setPresetId(null); setSteps((ss) => { const c = [...ss]; [c[i], c[i + d]] = [c[i + d], c[i]]; c[0] = { ...c[0], together: false }; return c; }); };
   const drop = (i) => { setPresetId(null); setSteps((ss) => { const c = ss.filter((_, j) => j !== i); if (c[0]) c[0] = { ...c[0], together: false }; return c; }); };
-  const add = () => { setPresetId(null); setSteps((ss) => [...ss, { ...blank(), user: ss.at(-1)?.user ?? "ravi" }]); };
+  const add = () => { setPresetId(null); setSteps((ss) => [...ss, { ...blank(app), user: ss.at(-1)?.user ?? APPS[app].users[0] }]); };
 
   async function toggleBug(name) {
     const next = { ...bugs, [name]: !bugs[name] };
@@ -85,7 +130,7 @@ export default function Lab({ info, refresh }) {
     setResult(null);
     const preset = presets.find((p) => p.id === presetId);
     try {
-      const res = await api.lab.run({ name: preset?.name ?? "Custom scenario", steps, noise, seed, slow_inventory: slow });
+      const res = await api.lab.run({ app, name: preset?.name ?? "Custom scenario", steps, noise, seed, slow_inventory: slow });
       setResult({ ...res, steps: steps.map((s) => ({ ...s })) });
       setHistory((h) => [{ ...res, name: preset?.name ?? "Custom scenario", at: new Date() }, ...h].slice(0, 8));
       refresh();
@@ -101,13 +146,14 @@ export default function Lab({ info, refresh }) {
       <main className="wrap page-head">
         <div className="eyebrow">(01) · Bug Lab is off</div>
         <h1 className="display page-title">Bug <span className="accent-word">Lab</span></h1>
-        <p className="lead">The Lab is a plugin for the demo shop. Start the dashboard with it:</p>
-        <pre className="code">ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --lab examples.lab</pre>
+        <p className="lead">The Lab is a plugin for the demo apps. Start the dashboard with it:</p>
+        <pre className="code">ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --app-for "tickets*.jsonl" examples.ticket_app:replay_app --lab examples.lab</pre>
         <p className="muted">run-demo.bat does this for you.</p>
       </main>
     );
   }
 
+  const A = APPS[app];
   const groups = [];
   steps.forEach((s, i) => (s.together && groups.length ? groups.at(-1).push(i) : groups.push([i])));
 
@@ -117,15 +163,24 @@ export default function Lab({ info, refresh }) {
         <div className="eyebrow"><span className="live-dot" aria-hidden="true" />(01) · dynamic input</div>
         <h1 className="display page-title"><Lines lines={[<>Bug <span className="accent-word">Lab</span></>]} /></h1>
         <p className="lead">
-          Write what shoppers do, step by step. GhostBug records it while it runs against the demo shop, buried in
-          as much background traffic as you like. If it crashes, <strong>investigate it</strong> and see whether
+          Pick a demo app and write what its users do, step by step. GhostBug records it while it runs, buried in as
+          much background traffic as you like. If it crashes, <strong>investigate it</strong> and see whether
           GhostBug can dig your steps back out.
         </p>
       </section>
 
+      <div className="preset-row app-row">
+        <span className="mono muted small">APP</span>
+        <div className="segmented" role="group" aria-label="Demo app">
+          {Object.entries(APPS).map(([k, v]) => (
+            <button key={k} className={app === k ? "on" : ""} aria-pressed={app === k} onClick={() => app !== k && pickApp(k)}>{v.name}</button>
+          ))}
+        </div>
+        <span className="muted small">{A.store}</span>
+      </div>
       <div className="preset-row">
         <span className="mono muted small">START FROM</span>
-        {presets.map((p) => (
+        {presets.filter((p) => p.app === app).map((p) => (
           <button key={p.id} className={`chip ${presetId === p.id ? "chip-on" : ""}`} onClick={() => load(p)} title={p.description}>
             {p.name}
           </button>
@@ -145,14 +200,18 @@ export default function Lab({ info, refresh }) {
               return (
                 <li key={i} className={`step-row ${s.together ? "is-together" : ""}`}>
                   <span className="step-n mono">{i + 1}</span>
-                  <input className="field field-user" list="lab-users" value={s.user} aria-label={`Step ${i + 1} shopper`}
+                  <input className="field field-user" list="lab-users" value={s.user} aria-label={`Step ${i + 1} ${A.who}`}
                     onChange={(e) => edit(i, { user: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20) })} />
                   <select className="field" value={s.action} aria-label={`Step ${i + 1} action`} onChange={(e) => edit(i, { action: e.target.value })}>
-                    {Object.entries(ACTIONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                    {A.actions.map((k) => <option key={k} value={k}>{ACTIONS[k].label}</option>)}
                   </select>
                   {a.item ? (
                     <select className="field" value={s.item} aria-label={`Step ${i + 1} item`} onChange={(e) => edit(i, { item: e.target.value })}>
                       {Object.entries(ITEMS).map(([k, v]) => <option key={k} value={k}>{k} (₹{v})</option>)}
+                    </select>
+                  ) : a.seat ? (
+                    <select className="field" value={s.seat} aria-label={`Step ${i + 1} seat`} onChange={(e) => edit(i, { seat: e.target.value })}>
+                      {SEATS.map((k) => <option key={k} value={k}>seat {k} (₹200)</option>)}
                     </select>
                   ) : a.code ? (
                     <select className="field" value={s.code} aria-label={`Step ${i + 1} coupon`} onChange={(e) => edit(i, { code: e.target.value })}>
@@ -173,13 +232,13 @@ export default function Lab({ info, refresh }) {
                     <button className="icon-btn" disabled={i === steps.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
                     <button className="icon-btn" disabled={steps.length === 1} onClick={() => drop(i)} aria-label="Remove step">✕</button>
                   </span>
-                  <code className="step-req">POST /cart/{s.user || "?"}/{a.path}</code>
+                  <code className="step-req">{a.method ?? "POST"} /{A.path}/{s.user || "?"}/{a.path}</code>
                   {result?.statuses?.[i] != null && <StepStatus status={result.statuses[i]} />}
                 </li>
               );
             })}
           </ol>
-          <datalist id="lab-users">{USERS.map((u) => <option key={u} value={u} />)}</datalist>
+          <datalist id="lab-users">{A.users.map((u) => <option key={u} value={u} />)}</datalist>
 
           <h3 className="lab-sub mono">How it will be sent</h3>
           <div className="lanes">
@@ -189,7 +248,7 @@ export default function Lab({ info, refresh }) {
                 {g.map((i) => (
                   <div key={i} className="lane-step" style={{ "--d": `${gi * 60}ms` }}>
                     <span className="mono small">{i + 1}</span> {steps[i].user} · {ACTIONS[steps[i].action].label}
-                    {ACTIONS[steps[i].action].item && <> {steps[i].item}</>}
+                    {ACTIONS[steps[i].action].item && <> {steps[i].item}</>}{ACTIONS[steps[i].action].seat && <> {steps[i].seat}</>}
                   </div>
                 ))}
               </div>
@@ -203,19 +262,19 @@ export default function Lab({ info, refresh }) {
             <label className="slider">
               <span>Background requests <b className="mono">{noise}</b></span>
               <input type="range" min={0} max={400} step={10} value={noise} onChange={(e) => { setNoise(Number(e.target.value)); setPresetId(null); }} />
-              <span className="muted small">Other shoppers (asha, bilal, chen…) browsing at random around your steps.</span>
+              <span className="muted small">{A.noise}</span>
             </label>
             <div className="seed-row">
               <label>Seed <input className="field field-qty" type="number" min={0} value={seed} onChange={(e) => setSeed(Math.max(0, Number(e.target.value) || 0))} /></label>
               <button className="btn btn-pill" onClick={() => setSeed(Math.floor(Math.random() * 100000))}>⚄ Random</button>
             </div>
-            <Switch on={slow} onChange={setSlow} label="Slow inventory" note="Removing an item waits 250 ms on inventory, so steps sent at the same time can overtake it." />
+            <Switch on={slow} onChange={setSlow} label={A.slow} note={A.slowNote} />
           </div>
 
           <div className="glass">
             <h2 className="lab-h">Bug switches</h2>
             <p className="muted small">Off runs the fixed code. Record with a bug on, then switch it off and investigate again: the crash no longer reproduces.</p>
-            {bugs && Object.entries(BUG_INFO).map(([k, b]) => (
+            {bugs && A.bugs.map((k) => [k, BUG_INFO[k]]).map(([k, b]) => (
               <div key={k} className={`bug-card ${bugs[k] ? "bug-on" : "bug-off"}`}>
                 <Switch on={bugs[k]} onChange={() => toggleBug(k)} label={b.name} note={b.story} />
                 <pre className="bug-code mono">{bugs[k] ? b.buggy : b.fixed}</pre>
@@ -264,7 +323,7 @@ export default function Lab({ info, refresh }) {
               {history.map((h) => (
                 <tr key={`${h.file}${h.session}`}>
                   <td className="mono small">{h.at.toLocaleTimeString()}</td>
-                  <td>{h.name}</td>
+                  <td>{h.name} <span className="muted small">· {APPS[h.app].name}</span></td>
                   <td className="mono">{h.requests}</td>
                   <td>{h.crashed ? <span className="status status-server">✕ Crashed</span> : <span className="status status-ok">✓ No crash</span>}</td>
                   <td><Link to={sessionPath(h.file, h.session)}>Session {h.session + 1} →</Link></td>

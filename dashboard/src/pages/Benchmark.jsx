@@ -5,6 +5,7 @@ import { api } from "../api.js";
 import { CountUp, Lines, Reveal } from "../motion.jsx";
 import { Link, sessionPath } from "../router.jsx";
 
+const APP_NAME = { shop: "Shop", tickets: "Cinema tickets" };
 const SCALES = [[0.5, "×0.5"], [1, "×1"], [2, "×2"]];
 // Validated with the dataviz palette checker for the dark card surface (#071a1c).
 const SERIES = { recorded: "#1aa6aa", minimal: "#e85a25" };
@@ -54,7 +55,7 @@ export default function Benchmark({ info, refresh }) {
       try {
         set(i, { state: "recording" });
         const p = c.preset;
-        const run = await api.lab.run({ name: p.name, steps: p.steps, noise: c.noise, seed: p.seed, slow_inventory: p.slow_inventory });
+        const run = await api.lab.run({ app: p.app, name: p.name, steps: p.steps, noise: c.noise, seed: p.seed, slow_inventory: p.slow_inventory });
         set(i, { run });
         if (!run.crashed) {
           set(i, { state: "done", seconds: (performance.now() - t0) / 1000 });
@@ -89,10 +90,10 @@ export default function Benchmark({ info, refresh }) {
   const needOrder = analysed.filter((r) => !r.analysis.recorded_order_fails).length;
 
   function csv() {
-    const head = ["case", "bug", "noise", "requests_recorded", "crashed", "recorded_order_fails", "orders_tried", "ddmin_from", "minimal_requests", "replays", "reduction_pct", "reproduced", "verify_runs", "seconds", "verdict"];
+    const head = ["app", "case", "bug", "noise", "requests_recorded", "crashed", "recorded_order_fails", "orders_tried", "ddmin_from", "minimal_requests", "replays", "reduction_pct", "reproduced", "verify_runs", "seconds", "verdict"];
     const lines = rows.map((r) => {
       const a = r.analysis;
-      return [r.preset.name, r.preset.bug, r.noise, r.run?.requests ?? "", r.run?.crashed ?? "", a?.recorded_order_fails ?? "", a?.ordering?.tries ?? 0,
+      return [r.preset.app, r.preset.name, r.preset.bug, r.noise, r.run?.requests ?? "", r.run?.crashed ?? "", a?.recorded_order_fails ?? "", a?.ordering?.tries ?? 0,
         a?.ddmin.from ?? "", a?.minimal.length ?? "", a?.ddmin.replays ?? "", a ? (a.reduction * 100).toFixed(1) : "",
         a?.verification?.reproduced ?? "", a?.verification?.runs ?? "", r.seconds?.toFixed(2) ?? "", verdict(r)]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
@@ -109,7 +110,7 @@ export default function Benchmark({ info, refresh }) {
         <div className="eyebrow">(01) · Benchmark needs the Lab and --app</div>
         <h1 className="display page-title"><span className="accent-word">Benchmark</span></h1>
         <p className="lead">The benchmark records scenarios in the Bug Lab and analyzes them, so it needs both. Start the dashboard with:</p>
-        <pre className="code">ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --lab examples.lab</pre>
+        <pre className="code">ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --app-for "tickets*.jsonl" examples.ticket_app:replay_app --lab examples.lab</pre>
       </main>
     );
   }
@@ -122,7 +123,8 @@ export default function Benchmark({ info, refresh }) {
         <div className="eyebrow">(01) · evaluation</div>
         <h1 className="display page-title"><Lines lines={[<>How well does it <span className="accent-word">work?</span></>]} /></h1>
         <p className="lead">
-          Each case records a known bug scenario, buried in background traffic, then runs the full pipeline on it.
+          Each case records a known bug scenario in one of two unrelated demo apps, a shop and a cinema on SQLite,
+          buried in background traffic, then runs the full pipeline on it.
           A case <strong>passes</strong> when GhostBug finds a minimal sequence that crashes in every verification
           replay, or, for the healthy scenario, when nothing crashes.
         </p>
@@ -131,7 +133,7 @@ export default function Benchmark({ info, refresh }) {
       <div className="glass bench-controls">
         <div>
           <div className="mono small muted">SUITE</div>
-          <strong>{cases.length} cases</strong> · {cases.reduce((n, c) => n + c.noise + (c.preset?.steps.length ?? 0), 0)} requests to record · {info?.verify_runs ?? 20} verification replays each
+          <strong>{cases.length} cases</strong> in {new Set(cases.map((c) => c.preset?.app)).size} apps · {cases.reduce((n, c) => n + c.noise + (c.preset?.steps.length ?? 0), 0)} requests to record · {info?.verify_runs ?? 20} verification replays each
         </div>
         <div className="row">
           <span className="mono small muted">TRAFFIC</span>
@@ -192,7 +194,7 @@ export default function Benchmark({ info, refresh }) {
         <div className="bench-preview">
           {cases.map((c, i) => (
             <Reveal key={i} delay={(i % 4) * 70} className="glass spot tilt bench-case">
-              <span className="mono small muted">Case {i + 1}</span>
+              <span className="mono small muted">Case {i + 1} · {APP_NAME[c.preset?.app]}</span>
               <strong>{c.preset?.name}</strong>
               <span className="muted small">{c.preset?.steps.length} steps + {c.noise} background requests</span>
               <span className={`tag ${c.expectCrash ? "tag-overlap" : ""}`}>{c.expectCrash ? `bug: ${c.preset?.bug}` : "no bug expected"}</span>
@@ -220,7 +222,7 @@ function Row({ r }) {
   const busy = r.state === "recording" || r.state === "investigating";
   return (
     <tr className={busy ? "is-busy" : ""}>
-      <td><strong>{r.preset.name}</strong><div className="muted small">bug: {r.preset.bug}</div></td>
+      <td><strong>{r.preset.name}</strong><div className="muted small">{APP_NAME[r.preset.app]} · bug: {r.preset.bug}</div></td>
       <td className="mono">{r.noise}</td>
       <td className="mono">{r.run?.requests ?? "–"}</td>
       <td>{a ? (a.recorded_order_fails ? "crashes" : <span className="hot">hides it</span>) : r.run && !r.run.crashed ? "no crash" : "–"}</td>

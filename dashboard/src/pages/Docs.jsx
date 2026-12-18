@@ -58,7 +58,7 @@ const DDMIN = `ddmin(items, test):            # test(subset) is True when the su
 const COMMANDS = [
   ["One click (Windows)", "run-demo.bat", "Creates the virtual environment the first time, records a demo crash, opens this dashboard with the Bug Lab."],
   ["Same, by hand", "python -m examples.demo", "Options: --no-record, --no-browser, --port 8001"],
-  ["Dashboard only", "ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --lab examples.lab", "Without --app it only browses; without --lab there is no Bug Lab or Benchmark."],
+  ["Dashboard only", "ghostbug dashboard --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --app-for \"tickets*.jsonl\" examples.ticket_app:replay_app --lab examples.lab", "--app-for picks another app by recording name. Without an app it only browses; without --lab there is no Bug Lab or Benchmark."],
   ["Replay from the terminal", "ghostbug replay recordings/shop.jsonl --app examples.shop_app:replay_app --runs 20", "Reproduction rate in the recorded order."],
   ["Search orders", "ghostbug orders recordings/shop.jsonl --app examples.shop_app:replay_app", "--strategy random, --max-orders N, --all-orders"],
   ["Minimize + write a test", "ghostbug minimize recordings/shop.jsonl --app examples.shop_app:replay_app --reset examples.shop_app:carts.clear --emit-test tests/test_bug.py", "The full pipeline, as the dashboard runs it."],
@@ -113,7 +113,7 @@ export default function Docs() {
                 <div className="arch-arrow">↓</div>
                 <div className="arch-box arch-ghost">GhostBugMiddleware<small>integrations/fastapi.py</small></div>
                 <div className="arch-arrow">↓ ↑</div>
-                <div className="arch-box">Your FastAPI app<small>examples/shop_app.py</small></div>
+                <div className="arch-box">Your FastAPI app<small>shop_app.py · ticket_app.py</small></div>
                 <div className="arch-arrow">↓ events</div>
                 <div className="arch-box arch-ghost">Recorder<small>recorder.py · events.py</small></div>
               </div>
@@ -153,7 +153,7 @@ export default function Docs() {
             <p>Delta debugging, the shrinking step:</p>
             <pre className="code">{DDMIN}</pre>
             <div className="three">
-              <div className="glass"><b className="accent">Why a fresh app each replay</b><p>Every replay starts from the same empty state (the reset hook clears the shop's carts), so results don't leak between attempts.</p></div>
+              <div className="glass"><b className="accent">Why a fresh app each replay</b><p>Every replay starts from the same empty state (the reset hook clears the shop's carts; the cinema gets a new in-memory database), so results don't leak between attempts.</p></div>
               <div className="glass"><b className="accent">Why nearest orders first</b><p>The real interleaving was probably close to the recorded one, so orders with fewer swaps are tried first. Usually a few tries suffice.</p></div>
               <div className="glass"><b className="accent">Why it's cached</b><p>ddmin often asks about the same subset twice; each answer is remembered, so the number of real replays stays small.</p></div>
             </div>

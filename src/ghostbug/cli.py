@@ -152,7 +152,7 @@ def _dashboard(args: argparse.Namespace) -> int:
     try:
         import uvicorn
 
-        from ghostbug.dashboard.server import STATIC, create_dashboard_app
+        from ghostbug.dashboard.server import STATIC, TargetApp, create_dashboard_app
     except ImportError:
         print('the dashboard needs fastapi and uvicorn: pip install "ghostbug[dashboard]"')
         return 2
@@ -166,6 +166,14 @@ def _dashboard(args: argparse.Namespace) -> int:
             return 2
         routers.append(plugin.router)
         salt = getattr(plugin, "cache_salt", salt)
+    extra = []
+    for values in args.app_for or []:
+        if len(values) not in (2, 3):
+            print("--app-for takes PATTERN APP [RESET]")
+            return 2
+        pattern, target, reset_target = [*values, None][:3]
+        extra.append(TargetApp(import_target(target), import_target(reset_target) if reset_target else None,
+                               target, reset_target, pattern))
     app = create_dashboard_app(
         args.dir,
         app_factory=import_target(args.app) if args.app else None,
@@ -175,12 +183,13 @@ def _dashboard(args: argparse.Namespace) -> int:
         verify_runs=args.verify_runs,
         routers=routers,
         cache_salt=salt,
+        extra_apps=extra,
     )
     if not (STATIC / "index.html").is_file():
         print("note: the web page is not built; only the API is served (cd dashboard; npm run build)")
     url = f"http://{args.host}:{args.port}"
     print(f"GhostBug dashboard: {url}   (Ctrl+C to stop)")
-    if not args.app:
+    if not args.app and not extra:
         print("browsing only: pass --app (and --reset) to enable 'Find minimal reproduction'")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
@@ -233,6 +242,9 @@ def main(argv: list[str] | None = None) -> int:
     dp.add_argument("--dir", default="recordings", help="folder of .jsonl recordings (default: recordings)")
     dp.add_argument("--app", help="module:factory to replay against; enables analysis")
     dp.add_argument("--reset", help="module:callable run before each replay")
+    dp.add_argument("--app-for", action="append", nargs="+", metavar=("PATTERN", "APP"),
+                    help='replay recordings whose name matches PATTERN against another app, with an optional '
+                         'reset: --app-for "tickets*.jsonl" examples.ticket_app:replay_app')
     dp.add_argument("--host", default="127.0.0.1")
     dp.add_argument("--port", type=int, default=8001)
     dp.add_argument("--verify-runs", type=int, default=20,
