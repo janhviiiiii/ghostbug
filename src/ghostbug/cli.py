@@ -272,6 +272,26 @@ def _check(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _bench(args: argparse.Namespace) -> int:
+    from ghostbug import bench
+
+    _add_cwd()
+    cases = import_target(f"{args.cases}:CASES")
+    if args.only:
+        cases = [c for c in cases if any(word in (c.name, c.kind) for word in args.only)]
+    if not cases:
+        print(f"no case in {args.cases} has the name or kind {', '.join(args.only or [])}")
+        return 2
+    rows = bench.run_cases(cases, args.strategy or ["guided", "nearest", "random"], args.seeds, args.first_seed)
+    if not rows:
+        return 2
+    print(f"\n{bench.summary(rows)}")
+    if args.out:
+        bench.write_csv(rows, args.out)
+        print(f"\n{len(rows)} rows written to {args.out}")
+    return 0
+
+
 def _dashboard(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -405,6 +425,15 @@ def main(argv: list[str] | None = None) -> int:
     cp.add_argument("app", nargs="?", help="only this app")
     cp.add_argument("--config", metavar="FILE", help=f"default: {DEFAULT_FILE}")
     cp.set_defaults(func=_check)
+
+    bp = sub.add_parser("bench", help="run cases whose right answer is known, and compare")
+    bp.add_argument("cases", help="a module with a list CASES, e.g. benchmarks.cases")
+    bp.add_argument("--seeds", type=int, default=10, help="runs per case and search (default 10)")
+    bp.add_argument("--first-seed", type=int, default=0)
+    bp.add_argument("--strategy", action="append", choices=STRATEGIES, help="may be repeated (default: guided, nearest and random)")
+    bp.add_argument("--only", action="append", metavar="NAME", help="only cases with this name or kind; may be repeated")
+    bp.add_argument("--out", metavar="CSV", help="write one row per run to this file")
+    bp.set_defaults(func=_bench)
 
     dp = sub.add_parser("dashboard", help="open the web dashboard for a folder of recordings")
     dp.add_argument("--dir", default="recordings", help="folder of .jsonl recordings (default: recordings)")

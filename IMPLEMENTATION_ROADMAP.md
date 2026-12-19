@@ -228,12 +228,30 @@ cause the bug. You choose from it before any reproduction work starts.
 **Risks, stated early:** many published races happen inside handlers (C1); old revisions may need old package versions; some need PostgreSQL or Redis;
 suitable FastAPI cases may be rare. The target is 2 or 3 complete cases. Failed attempts are listed. No bug is planted in someone else's project.
 
-## Step 8: Benchmark (Phase 9)
+## Step 8: Benchmark (Phase 9) — done
+
+**Result:** `ghostbug bench benchmarks.cases` with 19 cases: planted bugs, wrong answers, an unstable bug, healthy apps, fixed apps, the library app and the four real bugs.
+Each states the needed requests in advance. Rows are in `BENCHMARK_RESULTS.csv`, the judge itself is tested in `tests/test_bench.py`.
+
+**Found on the way:** many thousand replays could hang forever on Windows (fixed in step 6's commit), and the Bug Lab opened a new event loop for every request
+(it now shares one).
+
+**What is still open:** the dashboard's Benchmark page still shows only the small synthetic benchmark, and it passes a case without checking the cause.
+
+The original plan for this step was:
 
 A command, `ghostbug bench`, runs a list of cases that state the expected cause in advance. It saves raw rows to `BENCHMARK_RESULTS.csv` with seed,
 budget, versions and machine. Synthetic, independent and historical cases are reported separately and never averaged together.
 
-## Step 9: Documentation and report (Phase 10)
+## Step 9: Documentation and report (Phase 10) — done, except for reading the papers
+
+**Result:** the report's wrong claims (section 7 of the audit) are corrected, and it has the research question, the comparison, the benchmark, the real bugs and the limits. The demo
+and viva guide is `DEMO_AND_VIVA_GUIDE.md`.
+
+**What is still open:** the related papers were checked only by title, abstract or summary. **You have to read them yourself** before you defend the comparison with them.
+Names, guide, college and dates in the report are still placeholders in square brackets.
+
+The original plan for this step was:
 
 Correct the claims in section 7 of the audit, read the related work in full, then write the research question, method, results and threats to
 validity. `RESEARCH_NOTES.md` starts in step 6 so that decisions are written down when they are made.

@@ -1,0 +1,709 @@
+kind,case,expect,seed,strategy,max_orders,replays_per_try,requests,needed,failure_recorded,recorded_order_fails,found,order_number,minimal,right_requests,reliability,replays,seconds,as_expected,ghostbug,python,system
+synthetic,coupon,bug,1000,guided,100,1,135,4,1,1,1,1,4,1,1.0,114,1.741,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1001,guided,100,1,88,4,1,1,1,1,4,1,1.0,103,1.3,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1002,guided,100,1,90,4,1,1,1,1,4,1,1.0,92,1.026,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1003,guided,100,1,139,4,1,1,1,1,4,1,1.0,106,1.93,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1004,guided,100,1,86,4,1,1,1,1,4,1,1.0,85,1.388,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1005,guided,100,1,74,4,1,1,1,1,4,1,1.0,97,1.404,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1006,guided,100,1,110,4,1,1,1,1,4,1,1.0,99,1.633,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1007,guided,100,1,127,4,1,1,1,1,4,1,1.0,100,2.378,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1008,guided,100,1,75,4,1,1,1,1,4,1,1.0,94,1.412,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1009,guided,100,1,124,4,1,1,1,1,4,1,1.0,92,1.64,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1010,guided,100,1,45,4,1,1,1,1,4,1,1.0,80,1.211,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1011,guided,100,1,62,4,1,1,1,1,4,1,1.0,98,1.61,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1012,guided,100,1,85,4,1,1,1,1,4,1,1.0,94,1.554,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1013,guided,100,1,144,4,1,1,1,1,4,1,1.0,112,2.203,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1014,guided,100,1,79,4,1,1,1,1,4,1,1.0,89,1.082,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1015,guided,100,1,54,4,1,1,1,1,4,1,1.0,94,1.065,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1016,guided,100,1,106,4,1,1,1,1,4,1,1.0,105,1.812,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1017,guided,100,1,87,4,1,1,1,1,4,1,1.0,98,1.686,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1018,guided,100,1,126,4,1,1,1,1,4,1,1.0,108,2.332,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1019,guided,100,1,154,4,1,1,1,1,4,1,1.0,111,2.413,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1020,guided,100,1,143,4,1,1,1,1,4,1,1.0,106,1.697,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1021,guided,100,1,79,4,1,1,1,1,4,1,1.0,88,1.096,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1022,guided,100,1,58,4,1,1,1,1,4,1,1.0,81,1.23,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1023,guided,100,1,91,4,1,1,1,1,4,1,1.0,96,1.839,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1024,guided,100,1,99,4,1,1,1,1,4,1,1.0,100,1.859,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1025,guided,100,1,51,4,1,1,1,1,4,1,1.0,93,1.543,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1026,guided,100,1,61,4,1,1,1,1,4,1,1.0,100,1.48,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1027,guided,100,1,85,4,1,1,1,1,4,1,1.0,85,1.314,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1028,guided,100,1,144,4,1,1,1,1,4,1,1.0,107,1.965,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon,bug,1029,guided,100,1,98,4,1,1,1,1,4,1,1.0,106,1.555,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1000,guided,100,1,113,1,1,1,1,1,1,1,1.0,23,0.421,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1001,guided,100,1,88,1,1,1,1,1,1,1,1.0,23,0.286,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1002,guided,100,1,28,1,1,1,1,1,1,1,1.0,23,0.376,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1003,guided,100,1,138,1,1,1,1,1,1,1,1.0,23,0.396,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1004,guided,100,1,64,1,1,1,1,1,1,1,1.0,23,0.363,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1005,guided,100,1,36,1,1,1,1,1,1,1,1.0,23,0.241,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1006,guided,100,1,86,1,1,1,1,1,1,1,1.0,23,0.341,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1007,guided,100,1,101,1,1,1,1,1,1,1,1.0,23,0.315,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1008,guided,100,1,121,1,1,1,1,1,1,1,1.0,23,0.338,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1009,guided,100,1,63,1,1,1,1,1,1,1,1.0,23,0.282,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1010,guided,100,1,74,1,1,1,1,1,1,1,1.0,23,0.333,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1011,guided,100,1,113,1,1,1,1,1,1,1,1.0,23,0.308,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1012,guided,100,1,59,1,1,1,1,1,1,1,1.0,23,0.263,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1013,guided,100,1,54,1,1,1,1,1,1,1,1.0,23,0.255,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1014,guided,100,1,49,1,1,1,1,1,1,1,1.0,23,0.342,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1015,guided,100,1,87,1,1,1,1,1,1,1,1.0,23,0.365,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1016,guided,100,1,76,1,1,1,1,1,1,1,1.0,23,0.355,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1017,guided,100,1,144,1,1,1,1,1,1,1,1.0,23,0.386,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1018,guided,100,1,117,1,1,1,1,1,1,1,1.0,23,0.382,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1019,guided,100,1,38,1,1,1,1,1,1,1,1.0,23,0.28,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1020,guided,100,1,98,1,1,1,1,1,1,1,1.0,23,0.27,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1021,guided,100,1,47,1,1,1,1,1,1,1,1.0,23,0.238,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1022,guided,100,1,99,1,1,1,1,1,1,1,1.0,23,0.411,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1023,guided,100,1,125,1,1,1,1,1,1,1,1.0,23,0.348,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1024,guided,100,1,90,1,1,1,1,1,1,1,1.0,23,0.313,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1025,guided,100,1,111,1,1,1,1,1,1,1,1.0,23,0.308,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1026,guided,100,1,97,1,1,1,1,1,1,1,1.0,23,0.298,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1027,guided,100,1,46,1,1,1,1,1,1,1,1.0,23,0.276,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1028,guided,100,1,40,1,1,1,1,1,1,1,1.0,23,0.243,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,quantity,bug,1029,guided,100,1,136,1,1,1,1,1,1,1,1.0,23,0.422,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1000,guided,100,1,48,4,1,1,1,1,4,1,1.0,81,0.942,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1001,guided,100,1,31,4,1,1,1,1,4,1,1.0,71,0.901,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1002,guided,100,1,140,4,1,1,1,1,4,1,1.0,106,1.545,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1003,guided,100,1,141,4,1,1,1,1,4,1,1.0,114,1.743,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1004,guided,100,1,55,4,1,1,1,1,4,1,1.0,79,0.87,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1005,guided,100,1,53,4,1,1,1,1,4,1,1.0,96,1.085,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1006,guided,100,1,111,4,1,1,1,1,4,1,1.0,101,1.374,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1007,guided,100,1,53,4,1,1,1,1,4,1,1.0,80,1.032,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1008,guided,100,1,50,4,1,1,1,1,4,1,1.0,87,1.268,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1009,guided,100,1,40,4,1,1,1,1,4,1,1.0,71,0.999,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1010,guided,100,1,59,4,1,1,1,1,4,1,1.0,88,1.055,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1011,guided,100,1,130,4,1,1,1,1,4,1,1.0,113,1.904,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1012,guided,100,1,128,4,1,1,1,1,4,1,1.0,108,1.811,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1013,guided,100,1,29,4,1,1,1,1,4,1,1.0,66,0.763,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1014,guided,100,1,152,4,1,1,1,1,4,1,1.0,110,1.993,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1015,guided,100,1,60,4,1,1,1,1,4,1,1.0,93,1.16,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1016,guided,100,1,42,4,1,1,1,1,4,1,1.0,63,0.793,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1017,guided,100,1,57,4,1,1,1,1,4,1,1.0,94,1.168,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1018,guided,100,1,49,4,1,1,1,1,4,1,1.0,80,0.997,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1019,guided,100,1,80,4,1,1,1,1,4,1,1.0,96,1.565,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1020,guided,100,1,92,4,1,1,1,1,4,1,1.0,104,1.793,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1021,guided,100,1,139,4,1,1,1,1,4,1,1.0,114,2.089,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1022,guided,100,1,134,4,1,1,1,1,4,1,1.0,108,2.076,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1023,guided,100,1,152,4,1,1,1,1,4,1,1.0,113,2.342,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1024,guided,100,1,42,4,1,1,1,1,4,1,1.0,72,0.986,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1025,guided,100,1,131,4,1,1,1,1,4,1,1.0,107,1.609,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1026,guided,100,1,25,4,1,1,1,1,4,1,1.0,64,0.611,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1027,guided,100,1,103,4,1,1,1,1,4,1,1.0,99,1.443,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1028,guided,100,1,71,4,1,1,1,1,4,1,1.0,90,1.878,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,receipt,bug,1029,guided,100,1,65,4,1,1,1,1,4,1,1.0,96,1.292,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1000,guided,100,1,116,4,1,1,1,1,4,1,1.0,105,1.58,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1001,guided,100,1,83,4,1,1,1,1,4,1,1.0,97,1.045,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1002,guided,100,1,40,4,1,1,1,1,4,1,1.0,77,0.915,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1003,guided,100,1,119,4,1,1,1,1,4,1,1.0,110,1.545,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1004,guided,100,1,68,4,1,1,1,1,4,1,1.0,82,1.699,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1005,guided,100,1,101,4,1,1,1,1,4,1,1.0,104,1.616,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1006,guided,100,1,154,4,1,1,1,1,4,1,1.0,102,1.548,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1007,guided,100,1,35,4,1,1,1,1,4,1,1.0,75,0.986,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1008,guided,100,1,86,4,1,1,1,1,4,1,1.0,94,1.213,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1009,guided,100,1,125,4,1,1,1,1,4,1,1.0,113,1.667,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1010,guided,100,1,59,4,1,1,1,1,4,1,1.0,88,1.36,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1011,guided,100,1,42,4,1,1,1,1,4,1,1.0,82,0.961,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1012,guided,100,1,114,4,1,1,1,1,4,1,1.0,111,1.322,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1013,guided,100,1,139,4,1,1,1,1,4,1,1.0,115,1.587,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1014,guided,100,1,38,4,1,1,1,1,4,1,1.0,67,0.748,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1015,guided,100,1,43,4,1,1,1,1,4,1,1.0,82,0.901,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1016,guided,100,1,91,4,1,1,1,1,4,1,1.0,108,1.265,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1017,guided,100,1,58,4,1,1,1,1,4,1,1.0,91,0.946,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1018,guided,100,1,132,4,1,1,1,1,4,1,1.0,100,1.322,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1019,guided,100,1,58,4,1,1,1,1,4,1,1.0,98,1.066,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1020,guided,100,1,61,4,1,1,1,1,4,1,1.0,94,1.099,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1021,guided,100,1,83,4,1,1,1,1,4,1,1.0,88,0.989,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1022,guided,100,1,119,4,1,1,1,1,4,1,1.0,99,1.408,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1023,guided,100,1,81,4,1,1,1,1,4,1,1.0,98,1.14,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1024,guided,100,1,147,4,1,1,1,1,4,1,1.0,97,1.468,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1025,guided,100,1,24,4,1,1,1,1,4,1,1.0,76,0.711,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1026,guided,100,1,104,4,1,1,1,1,4,1,1.0,103,1.461,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1027,guided,100,1,38,4,1,1,1,1,4,1,1.0,77,0.824,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1028,guided,100,1,82,4,1,1,1,1,4,1,1.0,97,1.128,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat,bug,1029,guided,100,1,122,4,1,1,1,1,4,1,1.0,94,1.186,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1000,guided,100,1,131,4,1,0,1,2,4,1,1.0,73,1.621,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1000,nearest,100,1,131,4,1,0,1,2,4,1,1.0,73,1.169,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1000,random,100,1,131,4,1,0,1,2,4,1,1.0,73,6.758,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1001,guided,100,1,54,4,1,0,1,2,4,1,1.0,73,0.891,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1001,nearest,100,1,54,4,1,0,1,2,4,1,1.0,73,0.892,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1001,random,100,1,54,4,1,0,1,2,4,1,1.0,73,1.755,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1002,guided,100,1,80,4,1,0,1,2,4,1,1.0,95,1.149,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1002,nearest,100,1,80,4,1,0,1,2,4,1,1.0,95,1.19,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1002,random,100,1,80,4,1,0,1,2,4,1,1.0,95,2.996,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1003,guided,100,1,87,4,1,0,1,2,4,1,1.0,72,0.899,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1003,nearest,100,1,87,4,1,0,1,2,4,1,1.0,72,0.933,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1003,random,100,1,87,4,1,0,1,2,4,1,1.0,72,3.068,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1004,guided,100,1,152,4,1,0,1,2,4,1,1.0,71,1.294,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1004,nearest,100,1,152,4,1,0,1,2,4,1,1.0,71,1.17,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1004,random,100,1,152,4,1,0,1,2,4,1,1.0,71,7.514,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1005,guided,100,1,104,4,1,0,1,2,4,1,1.0,79,1.041,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1005,nearest,100,1,104,4,1,0,1,2,4,1,1.0,79,1.013,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1005,random,100,1,104,4,1,0,1,2,4,1,1.0,79,4.035,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1006,guided,100,1,99,4,1,0,1,2,4,1,1.0,78,1.014,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1006,nearest,100,1,99,4,1,0,1,2,4,1,1.0,78,0.996,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1006,random,100,1,99,4,1,0,1,2,4,1,1.0,78,3.807,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1007,guided,100,1,54,4,1,0,1,2,4,1,1.0,62,0.806,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1007,nearest,100,1,54,4,1,0,1,2,4,1,1.0,62,0.703,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1007,random,100,1,54,4,1,0,1,2,4,1,1.0,62,1.789,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1008,guided,100,1,152,4,1,0,1,2,4,1,1.0,69,1.234,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1008,nearest,100,1,152,4,1,0,1,2,4,1,1.0,69,1.077,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1008,random,100,1,152,4,1,0,1,2,4,1,1.0,69,7.714,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1009,guided,100,1,84,4,1,0,1,2,4,1,1.0,65,0.967,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1009,nearest,100,1,84,4,1,0,1,2,4,1,1.0,65,0.874,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1009,random,100,1,84,4,1,0,1,2,4,1,1.0,65,3.106,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1010,guided,100,1,116,4,1,0,1,2,4,1,1.0,70,0.931,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1010,nearest,100,1,116,4,1,0,1,2,4,1,1.0,70,0.976,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1010,random,100,1,116,4,1,0,1,2,4,1,1.0,70,4.408,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1011,guided,100,1,110,4,1,0,1,2,4,1,1.0,77,1.176,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1011,nearest,100,1,110,4,1,0,1,2,4,1,1.0,77,1.341,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1011,random,100,1,110,4,1,0,1,2,4,1,1.0,77,4.68,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1012,guided,100,1,64,4,1,0,1,2,4,1,1.0,94,1.222,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1012,nearest,100,1,64,4,1,0,1,2,4,1,1.0,94,1.075,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1012,random,100,1,64,4,1,0,1,2,4,1,1.0,94,2.169,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1013,guided,100,1,80,4,1,0,1,2,4,1,1.0,62,0.855,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1013,nearest,100,1,80,4,1,0,1,2,4,1,1.0,62,0.909,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1013,random,100,1,80,4,1,0,1,2,4,1,1.0,62,3.109,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1014,guided,100,1,44,4,1,0,1,2,4,1,1.0,55,0.662,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1014,nearest,100,1,44,4,1,0,1,2,4,1,1.0,55,0.55,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1014,random,100,1,44,4,1,0,1,2,4,1,1.0,55,1.2,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1015,guided,100,1,27,4,1,0,1,2,4,1,1.0,57,0.574,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1015,nearest,100,1,27,4,1,0,1,2,4,1,1.0,57,0.569,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1015,random,100,1,27,4,1,0,1,2,4,1,1.0,57,0.817,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1016,guided,100,1,129,4,1,0,1,2,4,1,1.0,85,1.328,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1016,nearest,100,1,129,4,1,0,1,2,4,1,1.0,85,1.252,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1016,random,100,1,129,4,1,0,1,2,4,1,1.0,85,6.453,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1017,guided,100,1,54,4,1,0,1,2,4,1,1.0,69,0.856,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1017,nearest,100,1,54,4,1,0,1,2,4,1,1.0,69,0.733,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1017,random,100,1,54,4,1,0,1,2,4,1,1.0,69,1.847,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1018,guided,100,1,44,4,1,0,1,2,4,1,1.0,65,0.856,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1018,nearest,100,1,44,4,1,0,1,2,4,1,1.0,65,0.81,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1018,random,100,1,44,4,1,0,1,2,4,1,1.0,65,1.51,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1019,guided,100,1,126,4,1,0,1,2,4,1,1.0,87,1.709,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1019,nearest,100,1,126,4,1,0,1,2,4,1,1.0,87,1.746,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1019,random,100,1,126,4,1,0,1,2,4,1,1.0,87,6.609,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1020,guided,100,1,137,4,1,0,1,2,4,1,1.0,82,1.627,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1020,nearest,100,1,137,4,1,0,1,2,4,1,1.0,82,1.202,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1020,random,100,1,137,4,1,0,1,2,4,1,1.0,82,6.829,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1021,guided,100,1,116,4,1,0,1,2,4,1,1.0,78,1.119,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1021,nearest,100,1,116,4,1,0,1,2,4,1,1.0,78,1.061,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1021,random,100,1,116,4,1,0,1,2,4,1,1.0,78,4.682,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1022,guided,100,1,109,4,1,0,1,2,4,1,1.0,70,1.209,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1022,nearest,100,1,109,4,1,0,1,2,4,1,1.0,70,1.099,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1022,random,100,1,109,4,1,0,1,2,4,1,1.0,70,5.037,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1023,guided,100,1,26,4,1,0,1,2,4,1,1.0,57,0.59,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1023,nearest,100,1,26,4,1,0,1,2,4,1,1.0,57,0.598,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1023,random,100,1,26,4,1,0,1,2,4,1,1.0,57,0.905,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1024,guided,100,1,142,4,1,0,1,2,4,1,1.0,80,1.477,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1024,nearest,100,1,142,4,1,0,1,2,4,1,1.0,80,1.642,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1024,random,100,1,142,4,1,0,1,2,4,1,1.0,80,7.489,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1025,guided,100,1,25,4,1,0,1,2,4,1,1.0,56,0.762,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1025,nearest,100,1,25,4,1,0,1,2,4,1,1.0,56,0.608,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1025,random,100,1,25,4,1,0,1,2,4,1,1.0,56,0.915,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1026,guided,100,1,44,4,1,0,1,2,4,1,1.0,72,0.909,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1026,nearest,100,1,44,4,1,0,1,2,4,1,1.0,72,0.907,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1026,random,100,1,44,4,1,0,1,2,4,1,1.0,72,1.704,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1027,guided,100,1,84,4,1,0,1,2,4,1,1.0,63,0.838,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1027,nearest,100,1,84,4,1,0,1,2,4,1,1.0,63,0.96,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1027,random,100,1,84,4,1,0,1,2,4,1,1.0,63,2.963,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1028,guided,100,1,150,4,1,0,1,2,4,1,1.0,88,1.475,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1028,nearest,100,1,150,4,1,0,1,2,4,1,1.0,88,1.299,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1028,random,100,1,150,4,1,0,1,2,4,1,1.0,88,7.637,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1029,guided,100,1,90,4,1,0,1,2,4,1,1.0,64,0.933,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1029,nearest,100,1,90,4,1,0,1,2,4,1,1.0,64,0.953,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,coupon race,bug,1029,random,100,1,90,4,1,0,1,2,4,1,1.0,64,3.044,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1000,guided,100,1,145,4,1,0,1,2,4,1,1.0,81,1.185,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1000,nearest,100,1,145,4,1,0,1,2,4,1,1.0,81,1.186,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1000,random,100,1,145,4,1,0,1,2,4,1,1.0,81,6.96,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1001,guided,100,1,44,4,1,0,1,2,4,1,1.0,64,0.696,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1001,nearest,100,1,44,4,1,0,1,2,4,1,1.0,64,0.605,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1001,random,100,1,44,4,1,0,1,2,4,1,1.0,64,1.325,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1002,guided,100,1,153,4,1,0,1,2,4,1,1.0,70,1.149,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1002,nearest,100,1,153,4,1,0,1,2,4,1,1.0,70,1.111,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1002,random,100,1,153,4,1,0,1,2,4,1,1.0,70,7.407,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1003,guided,100,1,35,4,1,0,1,2,4,1,1.0,53,0.512,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1003,nearest,100,1,35,4,1,0,1,2,4,1,1.0,53,0.482,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1003,random,100,1,35,4,1,0,1,2,4,1,1.0,53,0.856,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1004,guided,100,1,97,4,1,0,1,2,4,1,1.0,70,1.096,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1004,nearest,100,1,97,4,1,0,1,2,4,1,1.0,70,0.941,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1004,random,100,1,97,4,1,0,1,2,4,1,1.0,70,3.5,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1005,guided,100,1,55,4,1,0,1,2,4,1,1.0,63,0.79,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1005,nearest,100,1,55,4,1,0,1,2,4,1,1.0,63,0.97,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1005,random,100,1,55,4,1,0,1,2,4,1,1.0,63,1.841,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1006,guided,100,1,41,4,1,0,1,2,4,1,1.0,72,0.818,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1006,nearest,100,1,41,4,1,0,1,2,4,1,1.0,72,0.788,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1006,random,100,1,41,4,1,0,1,2,4,1,1.0,72,1.237,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1007,guided,100,1,61,4,1,0,1,2,4,1,1.0,68,0.761,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1007,nearest,100,1,61,4,1,0,1,2,4,1,1.0,68,0.656,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1007,random,100,1,61,4,1,0,1,2,4,1,1.0,68,2.063,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1008,guided,100,1,33,4,1,0,1,2,4,1,1.0,67,0.649,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1008,nearest,100,1,33,4,1,0,1,2,4,1,1.0,67,0.806,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1008,random,100,1,33,4,1,0,1,2,4,1,1.0,67,1.155,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1009,guided,100,1,76,4,1,0,1,2,4,1,1.0,71,1.025,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1009,nearest,100,1,76,4,1,0,1,2,4,1,1.0,71,0.985,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1009,random,100,1,76,4,1,0,1,2,4,1,1.0,71,2.829,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1010,guided,100,1,95,4,1,0,1,2,4,1,1.0,77,1.08,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1010,nearest,100,1,95,4,1,0,1,2,4,1,1.0,77,1.106,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1010,random,100,1,95,4,1,0,1,2,4,1,1.0,77,3.673,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1011,guided,100,1,154,4,1,0,1,2,4,1,1.0,73,1.291,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1011,nearest,100,1,154,4,1,0,1,2,4,1,1.0,73,1.245,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1011,random,100,1,154,4,1,0,1,2,4,1,1.0,73,7.476,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1012,guided,100,1,50,4,1,0,1,2,4,1,1.0,69,0.711,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1012,nearest,100,1,50,4,1,0,1,2,4,1,1.0,69,0.798,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1012,random,100,1,50,4,1,0,1,2,4,1,1.0,69,1.457,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1013,guided,100,1,65,4,1,0,1,2,4,1,1.0,64,0.75,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1013,nearest,100,1,65,4,1,0,1,2,4,1,1.0,64,0.749,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1013,random,100,1,65,4,1,0,1,2,4,1,1.0,64,2.22,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1014,guided,100,1,67,4,1,0,1,2,4,1,1.0,94,1.199,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1014,nearest,100,1,67,4,1,0,1,2,4,1,1.0,94,1.152,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1014,random,100,1,67,4,1,0,1,2,4,1,1.0,94,2.599,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1015,guided,100,1,142,4,1,0,1,2,4,1,1.0,72,1.133,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1015,nearest,100,1,142,4,1,0,1,2,4,1,1.0,72,1.138,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1015,random,100,1,142,4,1,0,1,2,4,1,1.0,72,6.047,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1016,guided,100,1,99,4,1,0,1,2,4,1,1.0,72,0.884,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1016,nearest,100,1,99,4,1,0,1,2,4,1,1.0,72,1.182,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1016,random,100,1,99,4,1,0,1,2,4,1,1.0,72,3.148,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1017,guided,100,1,78,4,1,0,1,2,4,1,1.0,74,0.887,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1017,nearest,100,1,78,4,1,0,1,2,4,1,1.0,74,0.827,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1017,random,100,1,78,4,1,0,1,2,4,1,1.0,74,2.472,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1018,guided,100,1,94,4,1,0,1,2,4,1,1.0,71,0.927,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1018,nearest,100,1,94,4,1,0,1,2,4,1,1.0,71,0.934,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1018,random,100,1,94,4,1,0,1,2,4,1,1.0,71,3.612,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1019,guided,100,1,139,4,1,0,1,2,4,1,1.0,71,0.974,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1019,nearest,100,1,139,4,1,0,1,2,4,1,1.0,71,0.775,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1019,random,100,1,139,4,1,0,1,2,4,1,1.0,71,4.991,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1020,guided,100,1,59,4,1,0,1,2,4,1,1.0,63,1.043,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1020,nearest,100,1,59,4,1,0,1,2,4,1,1.0,63,1.832,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1020,random,100,1,59,4,1,0,1,2,4,1,1.0,63,5.787,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1021,guided,100,1,24,4,1,0,1,2,4,1,1.0,58,1.427,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1021,nearest,100,1,24,4,1,0,1,2,4,1,1.0,58,1.575,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1021,random,100,1,24,4,1,0,1,2,4,1,1.0,58,2.037,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1022,guided,100,1,110,4,1,0,1,2,4,1,1.0,73,2.835,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1022,nearest,100,1,110,4,1,0,1,2,4,1,1.0,73,2.888,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1022,random,100,1,110,4,1,0,1,2,4,1,1.0,73,11.453,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1023,guided,100,1,113,4,1,0,1,2,4,1,1.0,77,2.802,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1023,nearest,100,1,113,4,1,0,1,2,4,1,1.0,77,2.817,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1023,random,100,1,113,4,1,0,1,2,4,1,1.0,77,10.706,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1024,guided,100,1,52,4,1,0,1,2,4,1,1.0,63,1.708,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1024,nearest,100,1,52,4,1,0,1,2,4,1,1.0,63,2.003,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1024,random,100,1,52,4,1,0,1,2,4,1,1.0,63,4.333,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1025,guided,100,1,148,4,1,0,1,2,4,1,1.0,71,3.395,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1025,nearest,100,1,148,4,1,0,1,2,4,1,1.0,71,3.115,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1025,random,100,1,148,4,1,0,1,2,4,1,1.0,71,19.743,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1026,guided,100,1,69,4,1,0,1,2,4,1,1.0,68,1.019,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1026,nearest,100,1,69,4,1,0,1,2,4,1,1.0,68,1.074,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1026,random,100,1,69,4,1,0,1,2,4,1,1.0,68,1.992,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1027,guided,100,1,135,4,1,0,1,2,4,1,1.0,71,1.082,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1027,nearest,100,1,135,4,1,0,1,2,4,1,1.0,71,1.044,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1027,random,100,1,135,4,1,0,1,2,4,1,1.0,71,5.155,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1028,guided,100,1,112,4,1,0,1,2,4,1,1.0,76,1.122,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1028,nearest,100,1,112,4,1,0,1,2,4,1,1.0,76,1.202,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1028,random,100,1,112,4,1,0,1,2,4,1,1.0,76,4.822,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1029,guided,100,1,135,4,1,0,1,2,4,1,1.0,78,1.254,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1029,nearest,100,1,135,4,1,0,1,2,4,1,1.0,78,1.081,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,seat race,bug,1029,random,100,1,135,4,1,0,1,2,4,1,1.0,78,7.197,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1000,guided,100,1,39,2,1,1,1,1,2,1,1.0,31,0.161,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1001,guided,100,1,61,2,1,1,1,1,2,1,1.0,31,0.159,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1002,guided,100,1,30,2,1,1,1,1,2,1,1.0,30,0.142,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1003,guided,100,1,34,2,1,1,1,1,2,1,1.0,30,0.151,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1004,guided,100,1,48,2,1,1,1,1,2,1,1.0,31,0.15,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1005,guided,100,1,48,2,1,1,1,1,2,1,1.0,30,0.141,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1006,guided,100,1,32,2,1,1,1,1,2,1,1.0,30,0.156,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1007,guided,100,1,19,2,1,1,1,1,2,1,1.0,29,0.148,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1008,guided,100,1,31,2,1,1,1,1,2,1,1.0,31,0.258,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1009,guided,100,1,35,2,1,1,1,1,2,1,1.0,29,0.121,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1010,guided,100,1,34,2,1,1,1,1,2,1,1.0,31,0.195,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1011,guided,100,1,40,2,1,1,1,1,2,1,1.0,31,0.264,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1012,guided,100,1,39,2,1,1,1,1,2,1,1.0,30,0.177,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1013,guided,100,1,30,2,1,1,1,1,2,1,1.0,30,0.142,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1014,guided,100,1,29,2,1,1,1,1,2,1,1.0,31,0.191,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1015,guided,100,1,18,2,1,1,1,1,2,1,1.0,28,0.111,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1016,guided,100,1,32,2,1,1,1,1,2,1,1.0,31,0.133,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1017,guided,100,1,31,2,1,1,1,1,2,1,1.0,30,0.16,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1018,guided,100,1,34,2,1,1,1,1,2,1,1.0,30,0.14,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1019,guided,100,1,38,2,1,1,1,1,2,1,1.0,27,0.104,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1020,guided,100,1,29,2,1,1,1,1,2,1,1.0,29,0.11,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1021,guided,100,1,45,2,1,1,1,1,2,1,1.0,30,0.137,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1022,guided,100,1,28,2,1,1,1,1,2,1,1.0,29,0.136,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1023,guided,100,1,41,2,1,1,1,1,2,1,1.0,30,0.162,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1024,guided,100,1,62,2,1,1,1,1,2,1,1.0,31,0.155,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1025,guided,100,1,27,2,1,1,1,1,2,1,1.0,30,0.117,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1026,guided,100,1,29,2,1,1,1,1,2,1,1.0,27,0.188,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1027,guided,100,1,25,2,1,1,1,1,2,1,1.0,28,0.11,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1028,guided,100,1,44,2,1,1,1,1,2,1,1.0,31,0.156,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,wrong answer,bug,1029,guided,100,1,35,2,1,1,1,1,2,1,1.0,31,0.182,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1000,guided,100,10,39,2,1,1,1,1,2,1,0.55,69,0.511,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1001,guided,100,10,61,2,1,1,1,1,2,1,0.6,63,0.762,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1002,guided,100,10,30,2,1,1,1,1,2,1,0.5,67,0.469,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1003,guided,100,10,43,2,1,1,1,1,2,1,0.55,66,0.582,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1004,guided,100,10,48,2,1,1,1,1,2,1,0.65,62,0.517,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1005,guided,100,10,48,2,1,1,1,1,2,1,0.45,74,0.588,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1006,guided,100,10,31,2,1,1,1,1,2,1,0.45,64,0.459,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1007,guided,100,10,29,2,1,1,1,1,2,1,0.35,57,0.548,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1008,guided,100,10,31,2,1,1,1,1,2,1,0.5,70,0.425,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1009,guided,100,10,51,2,1,1,1,1,2,1,0.4,61,0.554,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1010,guided,100,10,46,2,1,1,1,1,2,1,0.65,75,0.702,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1011,guided,100,10,37,2,1,1,1,1,2,1,0.45,59,0.585,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1012,guided,100,10,39,2,1,1,1,1,2,1,0.5,63,0.436,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1013,guided,100,10,52,2,1,1,1,1,2,1,0.6,72,0.576,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1014,guided,100,10,38,2,1,1,1,1,2,1,0.5,60,0.403,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1015,guided,100,10,41,2,1,1,1,1,2,1,0.75,60,0.475,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1016,guided,100,10,32,2,1,1,1,1,2,1,0.65,55,0.468,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1017,guided,100,10,31,2,1,1,1,1,2,1,0.25,72,0.536,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1018,guided,100,10,36,2,1,1,1,1,2,1,0.55,62,0.409,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1019,guided,100,10,29,2,1,1,1,1,2,1,0.3,74,0.649,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1020,guided,100,10,29,2,1,1,1,1,2,1,0.35,60,0.476,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1021,guided,100,10,45,2,1,1,1,1,2,1,0.6,80,0.644,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1022,guided,100,10,28,2,1,1,1,1,2,1,0.55,61,0.599,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1023,guided,100,10,23,2,1,1,1,1,2,1,0.4,68,0.465,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1024,guided,100,10,62,2,1,1,1,1,2,1,0.5,82,0.738,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1025,guided,100,10,27,2,1,1,1,1,2,1,0.55,69,0.388,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1026,guided,100,10,23,2,1,1,1,1,2,1,0.5,74,0.661,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1027,guided,100,10,25,2,1,1,1,1,2,1,0.45,58,0.565,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1028,guided,100,10,44,2,1,1,1,1,2,1,0.75,80,0.668,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,unstable,bug,1029,guided,100,10,35,2,1,1,1,1,2,1,0.5,74,0.722,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1000,guided,100,1,91,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1001,guided,100,1,115,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1002,guided,100,1,120,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1003,guided,100,1,66,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1004,guided,100,1,153,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1005,guided,100,1,153,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1006,guided,100,1,111,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1007,guided,100,1,93,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1008,guided,100,1,95,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1009,guided,100,1,85,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1010,guided,100,1,71,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1011,guided,100,1,49,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1012,guided,100,1,27,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1013,guided,100,1,43,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1014,guided,100,1,119,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1015,guided,100,1,69,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1016,guided,100,1,66,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1017,guided,100,1,26,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1018,guided,100,1,123,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1019,guided,100,1,83,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1020,guided,100,1,62,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1021,guided,100,1,29,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1022,guided,100,1,60,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1023,guided,100,1,88,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1024,guided,100,1,100,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1025,guided,100,1,74,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1026,guided,100,1,49,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1027,guided,100,1,148,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1028,guided,100,1,60,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy shop,nothing,1029,guided,100,1,136,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1000,guided,100,1,124,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1001,guided,100,1,57,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1002,guided,100,1,128,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1003,guided,100,1,59,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1004,guided,100,1,72,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1005,guided,100,1,122,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1006,guided,100,1,52,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1007,guided,100,1,134,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1008,guided,100,1,105,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1009,guided,100,1,89,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1010,guided,100,1,108,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1011,guided,100,1,133,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1012,guided,100,1,108,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1013,guided,100,1,77,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1014,guided,100,1,147,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1015,guided,100,1,95,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1016,guided,100,1,127,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1017,guided,100,1,118,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1018,guided,100,1,51,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1019,guided,100,1,134,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1020,guided,100,1,112,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1021,guided,100,1,60,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1022,guided,100,1,137,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1023,guided,100,1,117,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1024,guided,100,1,107,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1025,guided,100,1,60,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1026,guided,100,1,135,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1027,guided,100,1,87,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1028,guided,100,1,85,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,healthy cinema,nothing,1029,guided,100,1,78,,0,,0,,,,,0,0.0,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1000,guided,100,1,131,,1,0,0,,,,,3,0.235,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1000,nearest,100,1,131,,1,0,0,,,,,3,0.18,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1000,random,100,1,131,,1,0,0,,,,,3,6.145,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1001,guided,100,1,54,,1,0,0,,,,,3,0.142,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1001,nearest,100,1,54,,1,0,0,,,,,3,0.136,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1001,random,100,1,54,,1,0,0,,,,,3,1.105,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1002,guided,100,1,80,,1,0,0,,,,,3,0.18,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1002,nearest,100,1,80,,1,0,0,,,,,3,0.115,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1002,random,100,1,80,,1,0,0,,,,,3,1.974,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1003,guided,100,1,87,,1,0,0,,,,,3,0.168,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1003,nearest,100,1,87,,1,0,0,,,,,3,0.119,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1003,random,100,1,87,,1,0,0,,,,,3,2.265,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1004,guided,100,1,152,,1,0,0,,,,,3,0.283,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1004,nearest,100,1,152,,1,0,0,,,,,3,0.199,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1004,random,100,1,152,,1,0,0,,,,,3,7.662,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1005,guided,100,1,104,,1,0,0,,,,,3,0.169,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1005,nearest,100,1,104,,1,0,0,,,,,3,0.139,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1005,random,100,1,104,,1,0,0,,,,,3,3.246,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1006,guided,100,1,99,,1,0,0,,,,,3,0.179,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1006,nearest,100,1,99,,1,0,0,,,,,3,0.139,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1006,random,100,1,99,,1,0,0,,,,,3,3.086,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1007,guided,100,1,54,,1,0,0,,,,,3,0.125,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1007,nearest,100,1,54,,1,0,0,,,,,3,0.085,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1007,random,100,1,54,,1,0,0,,,,,3,1.295,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1008,guided,100,1,152,,1,0,0,,,,,3,0.269,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1008,nearest,100,1,152,,1,0,0,,,,,3,0.201,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1008,random,100,1,152,,1,0,0,,,,,3,7.007,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1009,guided,100,1,84,,1,0,0,,,,,3,0.176,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1009,nearest,100,1,84,,1,0,0,,,,,3,0.114,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1009,random,100,1,84,,1,0,0,,,,,3,2.435,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1010,guided,100,1,116,,1,0,0,,,,,3,0.233,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1010,nearest,100,1,116,,1,0,0,,,,,3,0.173,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1010,random,100,1,116,,1,0,0,,,,,3,3.634,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1011,guided,100,1,110,,1,0,0,,,,,3,0.197,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1011,nearest,100,1,110,,1,0,0,,,,,3,0.147,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1011,random,100,1,110,,1,0,0,,,,,3,3.875,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1012,guided,100,1,64,,1,0,0,,,,,3,0.148,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1012,nearest,100,1,64,,1,0,0,,,,,3,0.087,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1012,random,100,1,64,,1,0,0,,,,,3,1.27,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1013,guided,100,1,80,,1,0,0,,,,,3,0.179,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1013,nearest,100,1,80,,1,0,0,,,,,3,0.116,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1013,random,100,1,80,,1,0,0,,,,,3,2.339,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1014,guided,100,1,44,,1,0,0,,,,,3,0.1,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1014,nearest,100,1,44,,1,0,0,,,,,3,0.064,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1014,random,100,1,44,,1,0,0,,,,,3,0.684,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1015,guided,100,1,27,,1,0,0,,,,,3,0.084,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1015,nearest,100,1,27,,1,0,0,,,,,3,0.059,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1015,random,100,1,27,,1,0,0,,,,,3,0.39,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1016,guided,100,1,129,,1,0,0,,,,,3,0.205,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1016,nearest,100,1,129,,1,0,0,,,,,3,0.183,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1016,random,100,1,129,,1,0,0,,,,,3,4.816,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1017,guided,100,1,54,,1,0,0,,,,,3,0.129,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1017,nearest,100,1,54,,1,0,0,,,,,3,0.168,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1017,random,100,1,54,,1,0,0,,,,,3,1.106,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1018,guided,100,1,44,,1,0,0,,,,,3,0.097,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1018,nearest,100,1,44,,1,0,0,,,,,3,0.079,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1018,random,100,1,44,,1,0,0,,,,,3,0.765,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1019,guided,100,1,126,,1,0,0,,,,,3,0.263,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1019,nearest,100,1,126,,1,0,0,,,,,3,0.187,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1019,random,100,1,126,,1,0,0,,,,,3,4.944,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1020,guided,100,1,137,,1,0,0,,,,,3,0.283,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1020,nearest,100,1,137,,1,0,0,,,,,3,0.252,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1020,random,100,1,137,,1,0,0,,,,,3,5.866,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1021,guided,100,1,116,,1,0,0,,,,,3,0.277,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1021,nearest,100,1,116,,1,0,0,,,,,3,0.171,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1021,random,100,1,116,,1,0,0,,,,,3,4.131,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1022,guided,100,1,109,,1,0,0,,,,,3,0.288,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1022,nearest,100,1,109,,1,0,0,,,,,3,0.189,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1022,random,100,1,109,,1,0,0,,,,,3,4.161,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1023,guided,100,1,26,,1,0,0,,,,,3,0.088,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1023,nearest,100,1,26,,1,0,0,,,,,3,0.089,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1023,random,100,1,26,,1,0,0,,,,,3,0.426,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1024,guided,100,1,142,,1,0,0,,,,,3,0.319,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1024,nearest,100,1,142,,1,0,0,,,,,3,0.224,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1024,random,100,1,142,,1,0,0,,,,,3,6.608,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1025,guided,100,1,25,,1,0,0,,,,,3,0.065,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1025,nearest,100,1,25,,1,0,0,,,,,3,0.049,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1025,random,100,1,25,,1,0,0,,,,,3,0.384,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1026,guided,100,1,44,,1,0,0,,,,,3,0.16,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1026,nearest,100,1,44,,1,0,0,,,,,3,0.085,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1026,random,100,1,44,,1,0,0,,,,,3,0.828,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1027,guided,100,1,84,,1,0,0,,,,,3,0.151,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1027,nearest,100,1,84,,1,0,0,,,,,3,0.122,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1027,random,100,1,84,,1,0,0,,,,,3,2.007,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1028,guided,100,1,150,,1,0,0,,,,,3,0.397,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1028,nearest,100,1,150,,1,0,0,,,,,3,0.234,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1028,random,100,1,150,,1,0,0,,,,,3,7.591,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1029,guided,100,1,90,,1,0,0,,,,,3,0.202,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1029,nearest,100,1,90,,1,0,0,,,,,3,0.143,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"coupon race, fixed app",nothing,1029,random,100,1,90,,1,0,0,,,,,3,2.329,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1000,guided,100,1,145,,1,0,0,,,,,3,0.211,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1000,nearest,100,1,145,,1,0,0,,,,,3,0.185,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1000,random,100,1,145,,1,0,0,,,,,3,5.289,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1001,guided,100,1,44,,1,0,0,,,,,3,0.151,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1001,nearest,100,1,44,,1,0,0,,,,,3,0.087,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1001,random,100,1,44,,1,0,0,,,,,3,0.727,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1002,guided,100,1,153,,1,0,0,,,,,3,0.281,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1002,nearest,100,1,153,,1,0,0,,,,,3,0.247,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1002,random,100,1,153,,1,0,0,,,,,3,5.481,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1003,guided,100,1,35,,1,0,0,,,,,3,0.09,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1003,nearest,100,1,35,,1,0,0,,,,,3,0.076,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1003,random,100,1,35,,1,0,0,,,,,3,0.423,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1004,guided,100,1,97,,1,0,0,,,,,3,0.155,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1004,nearest,100,1,97,,1,0,0,,,,,3,0.129,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1004,random,100,1,97,,1,0,0,,,,,3,2.133,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1005,guided,100,1,55,,1,0,0,,,,,3,0.111,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1005,nearest,100,1,55,,1,0,0,,,,,3,0.073,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1005,random,100,1,55,,1,0,0,,,,,3,0.885,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1006,guided,100,1,41,,1,0,0,,,,,3,0.074,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1006,nearest,100,1,41,,1,0,0,,,,,3,0.059,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1006,random,100,1,41,,1,0,0,,,,,3,0.621,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1007,guided,100,1,61,,1,0,0,,,,,3,0.1,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1007,nearest,100,1,61,,1,0,0,,,,,3,0.086,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1007,random,100,1,61,,1,0,0,,,,,3,1.235,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1008,guided,100,1,33,,1,0,0,,,,,3,0.11,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1008,nearest,100,1,33,,1,0,0,,,,,3,0.098,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1008,random,100,1,33,,1,0,0,,,,,3,0.739,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1009,guided,100,1,76,,1,0,0,,,,,3,0.18,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1009,nearest,100,1,76,,1,0,0,,,,,3,0.16,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1009,random,100,1,76,,1,0,0,,,,,3,1.748,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1010,guided,100,1,95,,1,0,0,,,,,3,0.165,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1010,nearest,100,1,95,,1,0,0,,,,,3,0.123,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1010,random,100,1,95,,1,0,0,,,,,3,2.611,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1011,guided,100,1,154,,1,0,0,,,,,3,0.297,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1011,nearest,100,1,154,,1,0,0,,,,,3,0.211,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1011,random,100,1,154,,1,0,0,,,,,3,5.684,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1012,guided,100,1,50,,1,0,0,,,,,3,0.116,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1012,nearest,100,1,50,,1,0,0,,,,,3,0.113,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1012,random,100,1,50,,1,0,0,,,,,3,0.839,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1013,guided,100,1,65,,1,0,0,,,,,3,0.091,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1013,nearest,100,1,65,,1,0,0,,,,,3,0.08,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1013,random,100,1,65,,1,0,0,,,,,3,1.415,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1014,guided,100,1,67,,1,0,0,,,,,3,0.201,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1014,nearest,100,1,67,,1,0,0,,,,,3,0.105,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1014,random,100,1,67,,1,0,0,,,,,3,1.277,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1015,guided,100,1,142,,1,0,0,,,,,3,0.203,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1015,nearest,100,1,142,,1,0,0,,,,,3,0.171,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1015,random,100,1,142,,1,0,0,,,,,3,4.728,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1016,guided,100,1,99,,1,0,0,,,,,3,0.147,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1016,nearest,100,1,99,,1,0,0,,,,,3,0.199,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1016,random,100,1,99,,1,0,0,,,,,3,2.427,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1017,guided,100,1,78,,1,0,0,,,,,3,0.144,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1017,nearest,100,1,78,,1,0,0,,,,,3,0.096,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1017,random,100,1,78,,1,0,0,,,,,3,1.578,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1018,guided,100,1,94,,1,0,0,,,,,3,0.099,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1018,nearest,100,1,94,,1,0,0,,,,,3,0.086,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1018,random,100,1,94,,1,0,0,,,,,3,2.35,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1019,guided,100,1,139,,1,0,0,,,,,3,0.345,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1019,nearest,100,1,139,,1,0,0,,,,,3,0.167,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1019,random,100,1,139,,1,0,0,,,,,3,4.322,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1020,guided,100,1,59,,1,0,0,,,,,3,0.225,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1020,nearest,100,1,59,,1,0,0,,,,,3,0.121,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1020,random,100,1,59,,1,0,0,,,,,3,1.133,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1021,guided,100,1,24,,1,0,0,,,,,3,0.065,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1021,nearest,100,1,24,,1,0,0,,,,,3,0.092,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1021,random,100,1,24,,1,0,0,,,,,3,0.267,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1022,guided,100,1,110,,1,0,0,,,,,3,0.254,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1022,nearest,100,1,110,,1,0,0,,,,,3,0.196,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1022,random,100,1,110,,1,0,0,,,,,3,3.606,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1023,guided,100,1,113,,1,0,0,,,,,3,0.507,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1023,nearest,100,1,113,,1,0,0,,,,,3,0.611,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1023,random,100,1,113,,1,0,0,,,,,3,11.581,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1024,guided,100,1,52,,1,0,0,,,,,3,0.623,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1024,nearest,100,1,52,,1,0,0,,,,,3,0.253,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1024,random,100,1,52,,1,0,0,,,,,3,2.86,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1025,guided,100,1,148,,1,0,0,,,,,3,0.828,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1025,nearest,100,1,148,,1,0,0,,,,,3,0.707,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1025,random,100,1,148,,1,0,0,,,,,3,20.51,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1026,guided,100,1,69,,1,0,0,,,,,3,0.389,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1026,nearest,100,1,69,,1,0,0,,,,,3,0.338,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1026,random,100,1,69,,1,0,0,,,,,3,3.933,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1027,guided,100,1,135,,1,0,0,,,,,3,0.522,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1027,nearest,100,1,135,,1,0,0,,,,,3,0.547,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1027,random,100,1,135,,1,0,0,,,,,3,11.328,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1028,guided,100,1,112,,1,0,0,,,,,3,0.511,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1028,nearest,100,1,112,,1,0,0,,,,,3,0.394,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1028,random,100,1,112,,1,0,0,,,,,3,11.105,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1029,guided,100,1,135,,1,0,0,,,,,3,1.36,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1029,nearest,100,1,135,,1,0,0,,,,,3,0.663,1,0.1.0,3.12.10,Windows 11 AMD64
+synthetic,"seat race, fixed app",nothing,1029,random,100,1,135,,1,0,0,,,,,3,20.619,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1000,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,9.914,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1000,nearest,100,1,23,4,1,0,0,,,,,101,5.577,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1000,random,100,1,23,4,1,0,1,4,4,1,1.0,164,7.649,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1001,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,7.278,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1001,nearest,100,1,23,4,1,0,0,,,,,101,5.224,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1001,random,100,1,23,4,1,0,1,6,4,1,1.0,156,7.631,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1002,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,7.638,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1002,nearest,100,1,23,4,1,0,0,,,,,101,5.606,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1002,random,100,1,23,4,1,0,1,3,4,1,1.0,155,7.378,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1003,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,7.241,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1003,nearest,100,1,23,4,1,0,0,,,,,101,5.82,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1003,random,100,1,23,4,1,0,1,2,4,1,1.0,163,7.656,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1004,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,7.926,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1004,nearest,100,1,23,4,1,0,0,,,,,101,5.095,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1004,random,100,1,23,4,1,0,1,5,4,1,1.0,163,7.355,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1005,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,7.321,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1005,nearest,100,1,23,4,1,0,0,,,,,101,4.798,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1005,random,100,1,23,4,1,0,1,7,4,1,1.0,155,7.033,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1006,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,6.017,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1006,nearest,100,1,23,4,1,0,0,,,,,101,3.625,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1006,random,100,1,23,4,1,0,1,3,4,1,1.0,164,5.385,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1007,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.022,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1007,nearest,100,1,23,4,1,0,0,,,,,101,3.636,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1007,random,100,1,23,4,1,0,1,15,4,1,1.0,155,5.347,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1008,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.432,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1008,nearest,100,1,23,4,1,0,0,,,,,101,3.749,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1008,random,100,1,23,4,1,0,1,9,4,1,1.0,164,5.987,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1009,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.257,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1009,nearest,100,1,23,4,1,0,0,,,,,101,3.718,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1009,random,100,1,23,4,1,0,1,4,4,1,1.0,164,5.825,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1010,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.24,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1010,nearest,100,1,23,4,1,0,0,,,,,101,3.514,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1010,random,100,1,23,4,1,0,1,2,4,1,1.0,147,4.931,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1011,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.177,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1011,nearest,100,1,23,4,1,0,0,,,,,101,3.838,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1011,random,100,1,23,4,1,0,1,12,4,1,1.0,147,5.202,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1012,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.285,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1012,nearest,100,1,23,4,1,0,0,,,,,101,3.795,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1012,random,100,1,23,4,1,0,1,4,4,1,1.0,164,5.357,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1013,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.617,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1013,nearest,100,1,23,4,1,0,0,,,,,101,4.327,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1013,random,100,1,23,4,1,0,1,4,4,1,1.0,163,7.636,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1014,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,5.511,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1014,nearest,100,1,23,4,1,0,0,,,,,101,4.009,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1014,random,100,1,23,4,1,0,1,2,4,1,1.0,164,3.616,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1015,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,4.196,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1015,nearest,100,1,23,4,1,0,0,,,,,101,2.036,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1015,random,100,1,23,4,1,0,1,2,4,1,1.0,147,2.71,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1016,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.655,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1016,nearest,100,1,23,4,1,0,0,,,,,101,1.896,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1016,random,100,1,23,4,1,0,1,2,4,1,1.0,164,2.487,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1017,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.492,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1017,nearest,100,1,23,4,1,0,0,,,,,101,1.77,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1017,random,100,1,23,4,1,0,1,2,4,1,1.0,147,2.239,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1018,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.626,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1018,nearest,100,1,23,4,1,0,0,,,,,101,1.685,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1018,random,100,1,23,4,1,0,1,7,4,1,1.0,146,2.609,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1019,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,3.19,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1019,nearest,100,1,23,4,1,0,0,,,,,101,2.004,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1019,random,100,1,23,4,1,0,1,3,4,1,1.0,155,2.886,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1020,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.699,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1020,nearest,100,1,23,4,1,0,0,,,,,101,1.859,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1020,random,100,1,23,4,1,0,1,2,4,1,1.0,163,3.088,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1021,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.862,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1021,nearest,100,1,23,4,1,0,0,,,,,101,1.911,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1021,random,100,1,23,4,1,0,1,5,4,1,1.0,147,2.642,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1022,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.872,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1022,nearest,100,1,23,4,1,0,0,,,,,101,1.764,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1022,random,100,1,23,4,1,0,1,2,4,1,1.0,147,2.637,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1023,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.762,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1023,nearest,100,1,23,4,1,0,0,,,,,101,1.889,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1023,random,100,1,23,4,1,0,1,2,4,1,1.0,155,2.634,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1024,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.569,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1024,nearest,100,1,23,4,1,0,0,,,,,101,1.98,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1024,random,100,1,23,4,1,0,1,8,4,1,1.0,164,2.816,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1025,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.868,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1025,nearest,100,1,23,4,1,0,0,,,,,101,1.844,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1025,random,100,1,23,4,1,0,1,2,4,1,1.0,164,2.721,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1026,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.838,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1026,nearest,100,1,23,4,1,0,0,,,,,101,1.8,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1026,random,100,1,23,4,1,0,1,3,4,1,1.0,147,2.824,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1027,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.777,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1027,nearest,100,1,23,4,1,0,0,,,,,101,1.905,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1027,random,100,1,23,4,1,0,1,5,4,1,1.0,163,2.913,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1028,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.926,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1028,nearest,100,1,23,4,1,0,0,,,,,101,1.887,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1028,random,100,1,23,4,1,0,1,7,4,1,1.0,163,2.926,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1029,guided,100,1,23,4,1,0,1,2,4,1,1.0,155,2.928,1,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1029,nearest,100,1,23,4,1,0,0,,,,,101,1.845,0,0.1.0,3.12.10,Windows 11 AMD64
+independent,library,bug,1029,random,100,1,23,4,1,0,1,2,4,1,1.0,155,2.931,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,strawberry_defaults,bug,1000,guided,100,1,9,2,1,1,1,1,2,1,1.0,27,1.705,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,strawberry_defaults,bug,1001,guided,100,1,9,2,1,1,1,1,2,1,1.0,27,0.465,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,strawberry_defaults,bug,1002,guided,100,1,9,2,1,1,1,1,2,1,1.0,27,0.534,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,"strawberry_defaults, fixed version",nothing,1000,guided,100,1,9,,1,0,0,,,,,5,1.212,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,"strawberry_defaults, fixed version",nothing,1001,guided,100,1,9,,1,0,0,,,,,5,0.22,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,"strawberry_defaults, fixed version",nothing,1002,guided,100,1,9,,1,0,0,,,,,5,0.201,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,datasette_schema,bug,1000,guided,2,40,17,3,1,1,1,1,3,1,0.12,459,63.367,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,datasette_schema,bug,1001,guided,2,40,17,3,1,1,1,1,3,1,0.04,432,69.53,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,datasette_schema,bug,1002,guided,2,40,17,3,1,1,1,1,3,1,0.06,415,59.091,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,"datasette_schema, fixed version",nothing,1000,guided,2,40,17,,1,0,0,,,,,120,42.743,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,"datasette_schema, fixed version",nothing,1001,guided,2,40,17,,1,0,0,,,,,120,42.659,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,"datasette_schema, fixed version",nothing,1002,guided,2,40,17,,1,0,0,,,,,120,41.814,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,strawberry_extensions,out of reach,1000,guided,100,1,4,,1,0,0,,,,,3,1.149,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,strawberry_extensions,out of reach,1001,guided,100,1,4,,1,0,0,,,,,3,0.048,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,strawberry_extensions,out of reach,1002,guided,100,1,4,,1,0,0,,,,,3,0.041,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,datasette_refresh,out of reach,1000,guided,100,1,12,,1,0,0,,,,,101,34.028,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,datasette_refresh,out of reach,1001,guided,100,1,12,,1,0,0,,,,,101,34.646,1,0.1.0,3.12.10,Windows 11 AMD64
+historical,datasette_refresh,out of reach,1002,guided,100,1,12,,1,0,0,,,,,101,33.055,1,0.1.0,3.12.10,Windows 11 AMD64

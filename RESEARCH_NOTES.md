@@ -38,6 +38,22 @@ tries on average against 7.7 to 9.6). Good clues improve the guided search only 
 **What we make of it.** Guided stays the default because it keeps a guarantee (nothing is left out, and nearest-first is at most three times faster), not because it
 is the fastest. Cases that need a long exact order might separate the two; they were not tested.
 
+## Step 8: benchmark with known answers
+
+708 runs, 30 seeds (3 for the real bugs), seeds from 1000; seed 900 was used to try the benchmark out. Rows in `BENCHMARK_RESULTS.csv`.
+
+| Kind | What was asked | Result |
+|---|---|---|
+| synthetic, 8 cases with a bug | exactly the needed requests | 360 of 360 runs |
+| synthetic, 4 healthy or fixed apps | no false alarm | 240 of 240 runs |
+| independent (library) | exactly the needed requests | guided 30 of 30 (try 2), random 30 of 30 (tries 2 to 15, median 3.5), **nearest 0 of 30** |
+| historical, 2 cases within reach | exactly the needed requests | 6 of 6; the Datasette result fails in only 4 to 12 of 100 replays |
+| historical, the same 2 in the fixed version | no false alarm | 6 of 6 |
+| historical, 2 cases out of reach | nothing found | 6 of 6, as predicted |
+
+**How to read this.** The synthetic cases are easy: the races have only two possible orders. They show that the pipeline and the judge work, not how it does on real bugs. The library runs share one
+recording, so they say only how much luck the random part needs there. This is the one case where guided beats random, and the search was developed with it.
+
 ## Threats to validity
 
 - **All cases are synthetic and were written by the author of the search.** The "good clues" cases contain exactly the kind of clue the search looks for.

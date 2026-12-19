@@ -142,7 +142,8 @@ def _fresh_app(name: str, rec: Recorder, slow: bool) -> Iterator[TestClient]:
             app = ticket_app.create_app(rec, db_path=Path(folder) / "tickets.db")
             ticket_app.PAYMENT_LATENCY = latency
             try:
-                yield TestClient(app, raise_server_exceptions=False)
+                with TestClient(app, raise_server_exceptions=False) as client:  # "with": one event loop for all requests
+                    yield client
             finally:
                 ticket_app.PAYMENT_LATENCY = 0.0
                 app.state.database.close()  # Windows cannot delete an open file
@@ -150,7 +151,8 @@ def _fresh_app(name: str, rec: Recorder, slow: bool) -> Iterator[TestClient]:
     shop_app.carts.clear()
     shop_app.INVENTORY_LATENCY = latency
     try:
-        yield TestClient(shop_app.create_app(rec), raise_server_exceptions=False)
+        with TestClient(shop_app.create_app(rec), raise_server_exceptions=False) as client:
+            yield client
     finally:
         shop_app.carts.clear()
         shop_app.INVENTORY_LATENCY = 0.0

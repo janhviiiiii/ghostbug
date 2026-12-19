@@ -16,6 +16,12 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 | 6. Bug Lab, benchmark, upload, multi-page UI | done |
 | 7. Investigation settings, saved investigations, reports, live monitor | done |
 | 8. Second demo app (cinema tickets on SQLite), several apps per dashboard | done |
+| 9. Failure identity, privacy, apps in other projects, stricter generated tests | done |
+| 10. Guided search, checkpoint experiment, real bugs, benchmark with known answers | done |
+
+New here? Read the [demo and viva guide](DEMO_AND_VIVA_GUIDE.md) first. Others: [how the search works](ALGORITHM_EXPLANATION.md),
+[real bugs](REAL_WORLD_CASE_STUDIES.md), [using GhostBug with your app](EXTERNAL_APP_INTEGRATION.md), [audit](PROJECT_AUDIT.md), [roadmap](IMPLEMENTATION_ROADMAP.md),
+[research notes](RESEARCH_NOTES.md).
 
 ## Run the demo (one step)
 
@@ -137,6 +143,16 @@ Requests that began after the failing request ended cannot have caused the failu
 
 Four reported and fixed bugs of Datasette and Strawberry GraphQL were replayed in their affected and fixed versions. Two were reproduced and shortened with
 `ghostbug minimize`, one only with the experiment below, one not at all. See [REAL_WORLD_CASE_STUDIES.md](REAL_WORLD_CASE_STUDIES.md).
+
+### Benchmark with known answers
+
+```
+ghostbug bench benchmarks.cases --seeds 30 --out BENCHMARK_RESULTS.csv     # about 40 minutes with everything installed
+ghostbug bench benchmarks.cases --seeds 2 --only synthetic                 # a quick look
+```
+
+Every case in [benchmarks/cases.py](benchmarks/cases.py) states in advance which requests are needed, so a wrong result counts as wrong. Cases whose app is not installed are skipped.
+Results of made-up, independent and real bugs are shown in separate tables and are never averaged together.
 
 ### Experiment: races inside handlers
 
