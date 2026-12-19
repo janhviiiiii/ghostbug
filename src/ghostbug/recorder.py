@@ -5,19 +5,42 @@ from __future__ import annotations
 import contextvars
 import itertools
 import json
+import logging
 import threading
 import time
 import uuid
 from collections import deque
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Iterator
 
 from ghostbug.events import Event, EventKind
 
+log = logging.getLogger("ghostbug")
+
 _current_trace: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "ghostbug_trace_id", default=None
 )
+
+# The recorder of the request being handled, so two recorded apps in one process do not mix.
+_current_recorder: contextvars.ContextVar["Recorder | None"] = contextvars.ContextVar(
+    "ghostbug_recorder", default=None
+)
+# True while GhostBug replays: a replay must never write into a recording file.
+_replaying: contextvars.ContextVar[bool] = contextvars.ContextVar("ghostbug_replaying", default=False)
+
+
+@contextmanager
+def replay_mode() -> Iterator[None]:
+    """Inside this block no recording file is opened or written, whatever the app sets up."""
+    token = _replaying.set(True)
+    previous = _active
+    try:
+        yield
+    finally:
+        _replaying.reset(token)
+        set_recorder(previous)  # the replayed app's middleware installed its own
 
 
 def new_trace_id() -> str:
@@ -35,16 +58,23 @@ class Recorder:
     Events go to a bounded in-memory buffer and, if ``path`` is given, are
     appended to a JSON Lines file (one event per line) so a crash cannot lose
     what was already recorded.
+
+    Recording never breaks the app: an event that cannot be stored is counted
+    in ``lost`` and logged once, and the app carries on. During a replay no
+    file is written at all (see :func:`replay_mode`).
     """
 
     def __init__(self, path: str | Path | None = None, max_events: int = 10_000):
         self._lock = threading.Lock()
         self._seq = itertools.count(1)
         self._buffer: deque[Event] = deque(maxlen=max_events)
-        self.path = Path(path) if path else None
+        self.path = Path(path) if path and not _replaying.get() else None
+        self.lost = 0  # events that did not reach the file
+        self._mid_line = False  # a write failed and may have left half a line
         self._file = None
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._mid_line = _ends_mid_line(self.path)
             self._file = open(self.path, "a", encoding="utf-8")
 
     def record(
@@ -53,7 +83,9 @@ class Recorder:
         name: str,
         payload: dict[str, Any] | None = None,
         trace_id: str | None = None,
-    ) -> Event:
+    ) -> Event | None:
+        if self.path and _replaying.get():
+            return None  # a recorder made before the replay began: leave its recording alone
         with self._lock:
             event = Event(
                 seq=next(self._seq),
@@ -68,9 +100,28 @@ class Recorder:
             )
             self._buffer.append(event)
             if self._file:
-                self._file.write(json.dumps(event.to_dict(), default=str) + "\n")
-                self._file.flush()
+                self._write(event)
         return event
+
+    def _write(self, event: Event) -> None:
+        try:
+            try:
+                line = json.dumps(event.to_dict(), default=str)
+            except Exception as exc:  # the app passed something JSON cannot hold
+                self._count_loss(f"the data of event {event.name!r} cannot be stored as JSON ({exc})")
+                line = json.dumps({**replace(event, payload={}).to_dict(), "payload": {"not_recorded": type(exc).__name__}})
+            start = "\n" if self._mid_line else ""
+            self._mid_line = True
+            self._file.write(start + line + "\n")
+            self._file.flush()
+            self._mid_line = False
+        except Exception as exc:  # for example a full disk
+            self._count_loss(f"event {event.name!r} could not be written ({exc})")
+
+    def _count_loss(self, reason: str) -> None:
+        self.lost += 1
+        if self.lost == 1:
+            log.warning("GhostBug: %s. The app is not affected. Later losses are only counted.", reason)
 
     def events(self) -> list[Event]:
         with self._lock:
@@ -93,7 +144,10 @@ class Recorder:
     def close(self) -> None:
         with self._lock:
             if self._file:
-                self._file.close()
+                try:
+                    self._file.close()
+                except OSError as exc:
+                    self._count_loss(f"the recording could not be closed ({exc})")
                 self._file = None
 
     def __enter__(self) -> "Recorder":
@@ -103,20 +157,62 @@ class Recorder:
         self.close()
 
 
+def _ends_mid_line(path: Path) -> bool:
+    """True when an earlier run was cut off in the middle of writing a line."""
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    with open(path, "rb") as f:
+        f.seek(-1, 2)
+        return f.read(1) != b"\n"
+
+
+def parse_event(line: str | bytes) -> Event:
+    """One line of a recording as an event. Raises ValueError when it is not a usable one."""
+    try:
+        event = Event.from_dict(json.loads(line))
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(f"not an event: {exc!r}") from exc
+    if not isinstance(event.payload, dict):
+        raise ValueError("payload is not an object")
+    if type(event.seq) is not int or type(event.mono_ns) is not int:
+        raise ValueError("seq and mono_ns must be whole numbers")
+    if event.kind is EventKind.REQUEST and not all(isinstance(event.payload.get(k), str) for k in ("method", "path")):
+        raise ValueError("a request needs a method and a path")
+    return event
+
+
+def read_events(path: str | Path) -> tuple[list[Event], list[int]]:
+    """Read a recording: its events, and the numbers of the lines that could not be read.
+
+    A power cut can leave half a line at the end. That must not cost the rest of the file.
+    """
+    events, bad = [], []
+    with open(path, "rb") as f:
+        for number, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            try:
+                events.append(parse_event(line))
+            except ValueError:
+                bad.append(number)
+    return events, bad
+
+
 def load_events(path: str | Path) -> list[Event]:
     """Read a recording back, in the order it was written.
+
+    Unreadable lines are skipped with a warning; :func:`read_events` also returns their numbers.
 
     File order is the true order: events are written under the same lock that
     assigns ``seq``. Do not sort by ``seq``: the file is opened in append mode,
     so each app start adds a new session whose numbering restarts at 1.
     Use :func:`split_sessions` to separate them.
     """
-    events = []
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                events.append(Event.from_dict(json.loads(line)))
+    events, bad = read_events(path)
+    if bad:
+        log.warning("GhostBug: skipped %d unreadable line(s) in %s (first: line %d)", len(bad), path, bad[0])
     return events
 
 
@@ -149,11 +245,12 @@ def get_recorder() -> Recorder | None:
     return _active
 
 
-def record_event(name: str, **payload: Any) -> Event | None:
-    """Record a custom event (e.g. a state change) on the active recorder.
+def record_event(name: str, /, **payload: Any) -> Event | None:
+    """Record a custom event (e.g. a state change) on the current request's recorder.
 
-    Does nothing if no recorder is active, so it is safe to leave in production code.
+    Does nothing if no recorder is active, and never raises because of the data it is given.
     """
-    if _active is None:
+    recorder = _current_recorder.get() or _active
+    if recorder is None:
         return None
-    return _active.record(EventKind.CUSTOM, name, payload)
+    return recorder.record(EventKind.CUSTOM, name, payload)

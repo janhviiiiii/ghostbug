@@ -20,8 +20,9 @@ export function count(n) {
 }
 
 /** ok / client / server: drives the status colour, icon and label together. */
-export function statusKind(status, exception) {
+export function statusKind(status, exception, cancelled) {
   if (exception || status >= 500) return "server";
+  if (cancelled) return "client";
   if (status >= 400) return "client";
   return "ok";
 }

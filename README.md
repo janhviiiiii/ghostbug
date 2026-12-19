@@ -73,6 +73,16 @@ The recording file keeps every session the app was started for; `--session` pick
 - Requests are replayed one at a time, in arrival order. Trying other orders is Module 3.
 - `examples.shop_app:replay_app` is the shop with its slow inventory service stubbed out, so replays run at full speed.
 
+### What GhostBug promises
+
+- **Recording does not break the app.** If an event cannot be stored (odd data, a full disk), it is counted in `recorder.lost`, logged once, and the request goes on.
+- **Replaying does not change recordings.** During a replay no recording file is opened or written, even if your factory creates a file `Recorder`.
+- **A damaged recording is still readable.** Half-written or invalid lines are skipped and reported; `read_events(path)` returns their line numbers.
+- **Cancelled requests are not crashes.** They are recorded as `cancelled`.
+- **A replay that cannot work says why.** A request may take 30 seconds (`--timeout`, 0 for no limit). A request whose body was cut by `max_body_bytes` is refused instead of being sent incomplete.
+
+A time limit cannot interrupt code that blocks the event loop itself, such as `time.sleep` in an `async def`.
+
 ## Ordering search: when arrival order hides the bug
 
 The shop's `remove` waits 0.5 s on a simulated inventory service before it changes the cart. If a coupon is applied during that wait, the coupon is computed on the full cart and the remove lands afterwards. The remove *arrived* first, but the coupon *took effect* first.
@@ -98,6 +108,7 @@ ghostbug orders recordings/shop.jsonl --app examples.shop_app:replay_app --reset
   #4 POST /cart/ravi/remove  ||  #5 POST /cart/ravi/coupon
 recorded order: passes
 tried 2 order(s) (all possible orders): 1 fail, 1 pass
+first failing order: number 2
 failing order (1 swap(s) from the recording):
   ...
 trigger: #5 POST /cart/ravi/coupon runs before #4 POST /cart/ravi/remove
@@ -162,7 +173,7 @@ ghostbug minimize recordings/shop.jsonl --app examples.shop_app:replay_app --res
 session: 272 events, 94 requests
 failure: AssertionError on POST /cart/ravi/checkout
 step 1 replay in recorded order: does not reproduce
-step 2 ordering search: failing order found after 5 tries (1 swap(s) from the recording)
+step 2 ordering search: failing order found at try 5 of 5 (1 swap(s) from the recording)
        trigger: #55 POST /cart/ravi/coupon runs before #54 POST /cart/ravi/remove
 step 3 delta debugging: 64 -> 4 requests in 43 replays (0.65 s)
 step 4 verify: reproduced in 20 of 20 runs (100%)
@@ -207,7 +218,8 @@ against another app (`--app-for "tickets*.jsonl" examples.ticket_app:replay_app`
 name when you upload a recording, because the name picks the app.
 
 Saved investigations live next to the recordings in `.ghostbug/<file>.<n>.json`. Each is tied to its session by a
-fingerprint, so a result is never shown for a session that has changed since; deleting a recording deletes them too.
+fingerprint of everything in it, so a result is not shown once the session has been edited. It does not notice that the
+*app* has changed: press **Run again** after a fix. Deleting a recording deletes its investigations too.
 
 Without `--app`, the dashboard only browses recordings; without `--lab` there is no Bug Lab or Benchmark. Python serves the JSON API under `/api` (documented at `/api/docs`) and the built page.
 

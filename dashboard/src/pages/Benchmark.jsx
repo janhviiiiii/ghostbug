@@ -90,10 +90,10 @@ export default function Benchmark({ info, refresh }) {
   const needOrder = analysed.filter((r) => !r.analysis.recorded_order_fails).length;
 
   function csv() {
-    const head = ["app", "case", "bug", "noise", "requests_recorded", "crashed", "recorded_order_fails", "orders_tried", "ddmin_from", "minimal_requests", "replays", "reduction_pct", "reproduced", "verify_runs", "seconds", "verdict"];
+    const head = ["app", "case", "bug", "noise", "requests_recorded", "crashed", "recorded_order_fails", "orders_tried", "found_at_order", "ddmin_from", "minimal_requests", "replays", "reduction_pct", "reproduced", "verify_runs", "seconds", "verdict"];
     const lines = rows.map((r) => {
       const a = r.analysis;
-      return [r.preset.app, r.preset.name, r.preset.bug, r.noise, r.run?.requests ?? "", r.run?.crashed ?? "", a?.recorded_order_fails ?? "", a?.ordering?.tries ?? 0,
+      return [r.preset.app, r.preset.name, r.preset.bug, r.noise, r.run?.requests ?? "", r.run?.crashed ?? "", a?.recorded_order_fails ?? "", a?.ordering?.tries ?? 0, a?.ordering?.found_at ?? "",
         a?.ddmin.from ?? "", a?.minimal.length ?? "", a?.ddmin.replays ?? "", a ? (a.reduction * 100).toFixed(1) : "",
         a?.verification?.reproduced ?? "", a?.verification?.runs ?? "", r.seconds?.toFixed(2) ?? "", verdict(r)]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");

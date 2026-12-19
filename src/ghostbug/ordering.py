@@ -142,10 +142,11 @@ class OrderTrial:
     reproduced: int
     runs: int
     distance: int  # swaps away from the recorded order
+    min_hits: int = 1  # failing replays needed to count the order as failing
 
     @property
     def failed(self) -> bool:
-        return self.reproduced > 0
+        return self.reproduced >= self.min_hits
 
 
 @dataclass
@@ -184,6 +185,14 @@ class OrderingReport:
         failing = self.failing
         return min(failing, key=lambda t: t.distance) if failing else None
 
+    @property
+    def found_at(self) -> int | None:
+        """How many orders had been tried when the first failing one came up (1 = the very first).
+
+        The search goes on after that to learn which pair matters, so this is not ``len(trials)``.
+        """
+        return next((n for n, t in enumerate(self.trials, 1) if t.failed), None)
+
     def triggers(self) -> list[tuple[int, int]]:
         """Concurrent pairs (first, second) that decide whether the bug happens.
 
@@ -219,6 +228,7 @@ class OrderingReport:
         if best is None:
             lines.append("no tried order reproduced the failure")
             return "\n".join(lines)
+        lines.append(f"first failing order: number {self.found_at}")
         lines.append(f"failing order ({best.distance} swap(s) from the recording):")
         for pos, i in enumerate(best.order, 1):
             lines.append(f"  {pos}. {self.label(i)}")
@@ -248,6 +258,7 @@ def search_orders(
     respect_timing: bool = True,
     stop_at_first: bool = False,
     seed: int = 0,
+    min_hits: int = 1,
 ) -> OrderingReport:
     """Replay possible orders of ``requests`` and record which ones fail.
 
@@ -255,6 +266,7 @@ def search_orders(
     request as concurrent with every other (all n! orders are possible).
     ``stop_at_first`` ends the search at the first failing order; leave it
     off to collect enough passing and failing orders to name the trigger.
+    An order fails when at least ``min_hits`` of its ``runs_per_order`` replays do.
     """
     if strategy not in STRATEGIES:
         raise ValueError(f"strategy must be one of {STRATEGIES}, got {strategy!r}")
@@ -270,8 +282,8 @@ def search_orders(
             break
         sequence = [requests[i] for i in order]
         hits = sum(replayer.replay(sequence, expected).reproduced for _ in range(runs_per_order))
-        report.trials.append(OrderTrial(order, hits, runs_per_order, _inversions(order)))
-        if stop_at_first and hits:
+        report.trials.append(OrderTrial(order, hits, runs_per_order, _inversions(order), min_hits))
+        if stop_at_first and report.trials[-1].failed:
             break
     else:
         # Only breadth-first search knows it has seen every order.

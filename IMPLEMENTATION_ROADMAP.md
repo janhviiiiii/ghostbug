@@ -32,7 +32,19 @@ If time runs short, steps 1 to 6 plus a smaller step 8 still make a complete pro
 
 ---
 
-## Step 1: Repairs (Phase 1B)
+## Step 1: Repairs (Phase 1B) — done
+
+**Result:** A5, A6, A7, B1, B6, B7, B8 and B11 are fixed, and A4 in part. `tests/test_repairs.py` has 30 tests for them; the original 97 tests
+pass unchanged.
+
+**What is still open:**
+
+- A saved answer still does not notice that the *app* changed (second half of A4; step 4 stores the app version).
+- The time limit cannot interrupt code that blocks the event loop, and a stuck thread runs on in the background. Step 4's child process solves both.
+- Cancelled requests in recordings made before this step still look like crashes, because the old format did not mark them.
+- Investigations saved before this step must be run once more, because the fingerprint changed.
+
+The original plan for this step was:
 
 **In simple words:** a CCTV camera must not break the shop or scribble over its own tape.
 

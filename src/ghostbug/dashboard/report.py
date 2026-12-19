@@ -59,7 +59,8 @@ def report_markdown(file: str, index: int, detail: dict[str, Any], saved: dict[s
     o = a.get("ordering")
     lines += ["## Ordering", ""]
     if o:
-        lines.append(f"Replaying in the recorded order did not crash. {o['tries']} possible orders were tried; "
+        lines.append(f"Replaying in the recorded order did not crash. {o['tries']} possible orders were tried"
+                     + (f" (the first crash came at order {o['found_at']})" if o.get("found_at") else "") + "; "
                      f"the crash appears after {o['distance']} swap(s).")
         for t in o["triggers"]:
             lines.append(f"- Trigger pair: #{t['first'] + 1} `{reqs[t['first']]['path']}` before "

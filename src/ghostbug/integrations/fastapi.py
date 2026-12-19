@@ -13,13 +13,14 @@ Usage::
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import time
 import traceback
 from typing import Any, Awaitable, Callable, Iterable
 
 from ghostbug.events import EventKind
-from ghostbug.recorder import Recorder, _current_trace, new_trace_id, set_recorder
+from ghostbug.recorder import Recorder, _current_recorder, _current_trace, new_trace_id, set_recorder
 
 Scope = dict[str, Any]
 Message = dict[str, Any]
@@ -38,6 +39,13 @@ def _encode_body(body: bytes, limit: int) -> dict[str, Any]:
     except UnicodeDecodeError:
         text, encoding = base64.b64encode(body).decode("ascii"), "base64"
     return {"body": text, "body_encoding": encoding, "body_truncated": truncated}
+
+
+def _text(exc: BaseException) -> str:
+    try:
+        return str(exc)
+    except Exception:  # an exception whose own message crashes
+        return f"<{type(exc).__name__} without a readable message>"
 
 
 class GhostBugMiddleware:
@@ -91,8 +99,10 @@ class GhostBugMiddleware:
 
         trace_id = new_trace_id()
         token = _current_trace.set(trace_id)
+        recorder_token = _current_recorder.set(self.recorder)
         name = f"{scope['method']} {scope['path']}"
         start = time.perf_counter()
+        cancelled = False
         try:
             self.recorder.record(
                 EventKind.REQUEST,
@@ -107,29 +117,30 @@ class GhostBugMiddleware:
             )
             try:
                 await self.app(scope, replay_receive, capture_send)
+            except asyncio.CancelledError:
+                cancelled = True  # the client left or a time limit hit: not a crash of the app
+                raise
             except Exception as exc:
                 self.recorder.record(
                     EventKind.EXCEPTION,
                     name,
                     {
                         "type": type(exc).__name__,
-                        "message": str(exc),
+                        "message": _text(exc),
                         "traceback": traceback.format_exc(),
                     },
                 )
                 raise
             finally:
-                self.recorder.record(
-                    EventKind.RESPONSE,
-                    name,
-                    {
-                        # No status means the app crashed before answering; the
-                        # server's error handler will send a 500.
-                        "status": status["code"] or 500,
-                        "duration_ms": round((time.perf_counter() - start) * 1000, 3),
-                    },
-                )
+                # No status means the app crashed before answering; the server's error
+                # handler will send a 500. A cancelled request got no answer at all.
+                code = status["code"] if cancelled else status["code"] or 500
+                answer = {"status": code, "duration_ms": round((time.perf_counter() - start) * 1000, 3)}
+                if cancelled:
+                    answer["cancelled"] = True
+                self.recorder.record(EventKind.RESPONSE, name, answer)
         finally:
+            _current_recorder.reset(recorder_token)
             _current_trace.reset(token)
 
     def _headers(self, scope: Scope) -> dict[str, str]:

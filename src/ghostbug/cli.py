@@ -17,8 +17,8 @@ from typing import Any
 
 from ghostbug.minimize import NotReproducible, find_minimal, regression_test_source
 from ghostbug.ordering import STRATEGIES, search_orders
-from ghostbug.recorder import load_events, split_sessions
-from ghostbug.replay import Replayer, expected_failure, requests_from_events
+from ghostbug.recorder import read_events, split_sessions
+from ghostbug.replay import DEFAULT_TIMEOUT, ReplayError, Replayer, expected_failure, requests_from_events
 
 
 def import_target(target: str) -> Any:
@@ -43,7 +43,10 @@ def _add_cwd() -> None:
 
 
 def _load_session(args: argparse.Namespace) -> list | None:
-    sessions = split_sessions(load_events(args.recording))
+    recorded, bad = read_events(args.recording)
+    if bad:
+        print(f"note: skipped {len(bad)} unreadable line(s), first at line {bad[0]}")
+    sessions = split_sessions(recorded)
     if not sessions:
         print("recording is empty")
         return None
@@ -58,7 +61,7 @@ def _load_session(args: argparse.Namespace) -> list | None:
 
 def _replayer(args: argparse.Namespace) -> Replayer:
     reset = import_target(args.reset) if args.reset else None
-    return Replayer(import_target(args.app), reset=reset)
+    return Replayer(import_target(args.app), reset=reset, timeout=args.timeout or None)
 
 
 def _replay(args: argparse.Namespace) -> int:
@@ -184,6 +187,7 @@ def _dashboard(args: argparse.Namespace) -> int:
         routers=routers,
         cache_salt=salt,
         extra_apps=extra,
+        timeout=args.timeout or None,
     )
     if not (STATIC / "index.html").is_file():
         print("note: the web page is not built; only the API is served (cd dashboard; npm run build)")
@@ -195,7 +199,13 @@ def _dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
+def _timeout(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, metavar="SECONDS",
+                   help=f"longest one replayed request may take (default {DEFAULT_TIMEOUT:g}; 0: no limit)")
+
+
 def _common(p: argparse.ArgumentParser) -> None:
+    _timeout(p)
     p.add_argument("recording", help="a .jsonl file written by the Recorder")
     p.add_argument("--app", required=True,
                    help="module:factory that builds the app, e.g. examples.shop_app:replay_app")
@@ -251,10 +261,15 @@ def main(argv: list[str] | None = None) -> int:
                     help="replays of the minimal sequence to measure reliability (default 20)")
     dp.add_argument("--lab", action="append", metavar="MODULE",
                     help="a module with a FastAPI `router` to add, e.g. examples.lab (the demo's Bug Lab)")
+    _timeout(dp)
     dp.set_defaults(func=_dashboard)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except ReplayError as exc:
+        print(f"replay stopped: {exc}")
+        return 2
 
 
 if __name__ == "__main__":

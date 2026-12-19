@@ -62,7 +62,7 @@ export default function Investigation({ session, analysis, running, runError, se
             {a?.ordering && shown > 2 && (
               <>
                 <Result bad>
-                  ✕ Tried {a.ordering.tries} possible orders. The crash appears {a.ordering.distance === 1 ? "after a single swap" : `after ${a.ordering.distance} swaps`}.
+                  ✕ Tried {a.ordering.tries} possible order{a.ordering.tries === 1 ? "" : "s"}{a.ordering.found_at ? `; number ${a.ordering.found_at} was the first to crash` : ""}. The crash appears {a.ordering.distance === 1 ? "after a single swap" : `after ${a.ordering.distance} swaps`}.
                 </Result>
                 {a.ordering.triggers.map((t) => (
                   <div key={`${t.first}-${t.second}`}>
@@ -259,7 +259,7 @@ function Terminal({ session, analysis: a, shown, running }) {
   const lines = [`capture   ${count(session.events)} events, ${count(session.requests)} requests`];
   if (a) {
     lines.push(`replay    ${a.recorded_order_fails ? "✕ crash" : "✓ no crash (bug hides)"}`);
-    lines.push(a.ordering ? `reorder   ${a.ordering.tries} tried, ${a.ordering.distance} swap → ✕` : "reorder   not needed");
+    lines.push(a.ordering ? `reorder   ${a.ordering.tries} tried${a.ordering.found_at ? `, found at ${a.ordering.found_at}` : ""}, ${a.ordering.distance} swap → ✕` : "reorder   not needed");
     lines.push(`shrink    ${a.request_count} → ${a.ddmin.to} requests`);
     if (a.verification) lines.push(`verify    ✕ ${a.verification.reproduced}/${a.verification.runs} runs crashed`);
   }

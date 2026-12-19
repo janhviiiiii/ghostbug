@@ -39,7 +39,9 @@ export default function Sessions({ recordings, info, refresh }) {
         );
         return { ...rec, shown: sessions };
       })
-      .filter((rec) => rec.shown.length > 0);
+      .filter((rec) => rec.shown.length > 0
+        // a file nothing could be read from has no sessions to match, but must not just vanish
+        || (filter === "all" && rec.sessions.length === 0 && rec.file.toLowerCase().includes(q)));
   }, [recordings, filter, query, sort]);
 
   const all = (recordings ?? []).flatMap((r) => r.sessions);
@@ -152,6 +154,10 @@ export default function Sessions({ recordings, info, refresh }) {
               <button className="btn btn-pill btn-danger" onClick={() => remove(rec.file)}>✕ Delete file</button>
             </div>
           </header>
+          {rec.error && <div className="notice notice-error" style={{ marginBottom: 14 }}>{rec.error}</div>}
+          {rec.unreadable_lines > 0 && (
+            <div className="notice notice-error" style={{ marginBottom: 14 }}>{rec.unreadable_lines} line(s) of this file could not be read and were skipped. This happens when the app is stopped in the middle of writing.</div>
+          )}
           <div className="session-grid">
             {rec.shown.map((s, i) => (
               <Reveal key={s.index} delay={(i % 4) * 70} className={`glass spot tilt session-card ${s.failure ? "is-crash" : ""}`}>
@@ -168,7 +174,7 @@ export default function Sessions({ recordings, info, refresh }) {
                   <div><b className="display">{count(s.events)}</b><span>events</span></div>
                 </div>
                 <Meter value={s.requests} max={biggest} />
-                <div className="session-where mono small">{s.failure ? s.failure.request_name : "every request answered"}</div>
+                <div className="session-where mono small">{s.failure ? s.failure.request_name : s.cancelled ? `no crash · ${s.cancelled} request(s) cancelled` : "every request answered"}</div>
                 {s.investigated && (
                   <div className="investigated small" title={`Investigated ${new Date(s.investigated.at * 1000).toLocaleString()}`}>
                     <span className="status status-ok">✓ Investigated</span>

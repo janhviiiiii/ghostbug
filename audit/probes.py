@@ -1,5 +1,8 @@
 """Evidence for PROJECT_AUDIT.md: one small experiment per finding.
 
+The audit quotes the output for commit 44d23bb. Findings fixed since then now print the new
+behaviour; IMPLEMENTATION_ROADMAP.md says which. Their tests are in tests/test_repairs.py.
+
     .venv\\Scripts\\python audit\\probes.py            # all probes
     .venv\\Scripts\\python audit\\probes.py P03 P10    # some of them
 
@@ -77,7 +80,7 @@ def minimal_or_error(app, events, **kw):
     try:
         r = find_minimal(Replayer(app), events, verify_runs=0, **kw)
         return [x.name for x in r.minimal]
-    except (NotReproducible, ValueError) as exc:
+    except Exception as exc:
         return f"{type(exc).__name__}: {exc}"
 
 
@@ -352,8 +355,7 @@ def p10():
     reqs.append(RecordedRequest(9, "9", "GET", "/end", "", {}, b"", recorded_status=500,
                                 recorded_exception="AssertionError", start_ns=2000, end_ns=2001))
     rep = search_orders(Replayer(app_factory), reqs, expected_failure(reqs))
-    first = next(i for i, t in enumerate(rep.trials, 1) if t.failed)
-    print(f"  first failing order was number {first}; the search went on to {len(rep.trials)}, and {len(rep.trials)} is the number reported as 'tries'")
+    print(f"  orders tried: {len(rep.trials)}; reported as found at order: {getattr(rep, 'found_at', 'not reported')}")
 
 
 # ------------------------------------------------------------------ recorder
@@ -402,7 +404,7 @@ def p13():
         p.write_text(p.read_text() + '{"seq": 2, "kind": "cus')
         try:
             load_events(p)
-            print("  load_events: ok")
+            print("  load_events: ok, good events kept")
         except Exception as exc:
             print("  load_events:", type(exc).__name__, "(the good events are lost too)")
         c = TestClient(create_dashboard_app(d), raise_server_exceptions=False)
@@ -422,7 +424,7 @@ def p14():
             return "ok"
         r = TestClient(app, raise_server_exceptions=False).get("/ok")
         rec.close()
-    print("  a healthy endpoint now answers", r.status_code, "because recording failed")
+    print("  a healthy endpoint answers", r.status_code, "(it should be 200)")
 
 
 @probe("P15", "A cancelled request (client gone, or a timeout)")

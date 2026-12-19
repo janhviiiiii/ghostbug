@@ -45,8 +45,8 @@ from fastapi.staticfiles import StaticFiles
 from ghostbug.events import Event, EventKind
 from ghostbug.minimize import NotReproducible, Reproduction, find_minimal, regression_test_source
 from ghostbug.ordering import concurrent_pairs, happens_before
-from ghostbug.recorder import load_events, split_sessions
-from ghostbug.replay import RecordedRequest, Replayer, expected_failure, requests_from_events
+from ghostbug.recorder import parse_event, read_events, split_sessions
+from ghostbug.replay import DEFAULT_TIMEOUT, RecordedRequest, ReplayError, Replayer, expected_failure, requests_from_events
 from ghostbug.dashboard.report import report_html, report_markdown
 
 STATIC = Path(__file__).parent / "static"
@@ -85,11 +85,12 @@ class AnalyzeSettings(BaseModel):
 
 
 def fingerprint(events: list[Event]) -> str:
-    """Identifies a session's content, so a saved investigation still matches after the file grows."""
-    if not events:
-        return "empty"
-    raw = f"{len(events)}:{events[0].seq}:{events[0].mono_ns}:{events[-1].seq}:{events[-1].mono_ns}"
-    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+    """Identifies a session by everything in it: adding sessions to the file keeps it, any edit changes it."""
+    digest = hashlib.sha256()
+    for e in events:
+        row = [e.seq, e.kind.value, e.name, e.trace_id, e.wall_time, e.mono_ns, e.payload]
+        digest.update(json.dumps(row, sort_keys=True).encode())
+    return digest.hexdigest()[:16]
 
 
 def live_event(e: Event, session: int) -> dict[str, Any]:
@@ -98,7 +99,7 @@ def live_event(e: Event, session: int) -> dict[str, Any]:
     out: dict[str, Any] = {"kind": e.kind.value, "session": session, "seq": e.seq, "name": e.name,
                            "trace_id": e.trace_id, "t": e.wall_time}
     if e.kind is EventKind.RESPONSE:
-        out.update(status=p.get("status"), duration_ms=p.get("duration_ms"))
+        out.update(status=p.get("status"), duration_ms=p.get("duration_ms"), cancelled=bool(p.get("cancelled")))
     elif e.kind is EventKind.EXCEPTION:
         out.update(type=p.get("type"), message=p.get("message"))
     elif e.kind is EventKind.CUSTOM:
@@ -113,7 +114,7 @@ def parse_recording(text: str) -> list[Event]:
         if not line.strip():
             continue
         try:
-            events.append(Event.from_dict(json.loads(line)))
+            events.append(parse_event(line))
         except Exception as exc:
             raise ValueError(f"line {number} is not a GhostBug event: {exc}") from exc
     if not events:
@@ -141,6 +142,7 @@ def session_summary(events: list[Event]) -> dict[str, Any]:
     return {
         "events": len(events),
         "requests": len(requests),
+        "cancelled": sum(r.cancelled for r in requests),
         "started_at": events[0].wall_time if events else None,
         "failure": None if failure is None else {
             "request_name": failure.request_name,
@@ -197,6 +199,7 @@ def session_detail(events: list[Event]) -> dict[str, Any]:
                 "body": _body_text(r),
                 "status": r.recorded_status,
                 "exception": r.recorded_exception,
+                "cancelled": r.cancelled,
                 "start_ms": ms(r.start_ns),
                 "end_ms": ms(r.end_ns),
                 "events": custom.get(r.trace_id, []),
@@ -214,6 +217,7 @@ def analysis_json(repro: Reproduction, requests: list[RecordedRequest], test_sou
         best = o.first_failing
         ordering = {
             "tries": len(o.trials),
+            "found_at": o.found_at,
             "exhausted": o.exhausted,
             "failing": len(o.failing),
             "passing": len(o.passing),
@@ -254,6 +258,7 @@ def create_dashboard_app(
     routers: list[APIRouter] | None = None,
     cache_salt: Callable[[], str] | None = None,
     extra_apps: list[TargetApp] | None = None,
+    timeout: float | None = DEFAULT_TIMEOUT,
 ) -> FastAPI:
     """Build the dashboard. Without any app it only browses recordings."""
     targets = list(extra_apps or [])
@@ -271,17 +276,20 @@ def create_dashboard_app(
     saved_dir = root / ".ghostbug"
     # Parsed sessions and their summaries, per file version (mtime + size): a file is parsed
     # once, not on every page load. Appending to it (a new session) changes the version.
-    parsed: dict[str, tuple[tuple[int, int], list[list[Event]], list[dict[str, Any]]]] = {}
+    parsed: dict[str, tuple[tuple[int, int], list[list[Event]], list[dict[str, Any]], list[int]]] = {}
 
-    def load(path: Path) -> tuple[list[list[Event]], list[dict[str, Any]]]:
+    def load(path: Path) -> tuple[list[list[Event]], list[dict[str, Any]], list[int]]:
+        """The sessions of a file, their summaries, and the line numbers that could not be read."""
         st = path.stat()
         version = (st.st_mtime_ns, st.st_size)
         hit = parsed.get(path.name)
         if hit is None or hit[0] != version:
-            sessions = split_sessions(load_events(path))
-            hit = (version, sessions, [{"index": i, **session_summary(x)} for i, x in enumerate(sessions)])
+            events, bad = read_events(path)
+            sessions = split_sessions(events)
+            summaries = [{"index": i, "fingerprint": fingerprint(x), **session_summary(x)} for i, x in enumerate(sessions)]
+            hit = (version, sessions, summaries, bad)
             parsed[path.name] = hit
-        return hit[1], hit[2]
+        return hit[1:]
 
     def recording(name: str) -> Path:
         # Only files that are directly in the folder: no "../" tricks.
@@ -291,7 +299,7 @@ def create_dashboard_app(
         return path
 
     def session(name: str, n: int) -> list[Event]:
-        sessions, _ = load(recording(name))
+        sessions = load(recording(name))[0]
         if not 0 <= n < len(sessions):
             raise HTTPException(404, f"{name} has {len(sessions)} session(s), not {n + 1}")
         return sessions[n]
@@ -300,7 +308,8 @@ def create_dashboard_app(
     def saved_path(name: str, n: int) -> Path:
         return saved_dir / f"{name}.{n}.json"
 
-    def saved(name: str, n: int, events: list[Event]) -> dict[str, Any] | None:
+    def saved(name: str, n: int, mark: str) -> dict[str, Any] | None:
+        """The saved investigation, if it was made from exactly this session (``mark`` is its fingerprint)."""
         path = saved_path(name, n)
         if not path.is_file():
             return None
@@ -308,7 +317,7 @@ def create_dashboard_app(
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        return data if data.get("fingerprint") == fingerprint(events) else None
+        return data if data.get("fingerprint") == mark else None
 
     def save(name: str, n: int, events: list[Event], record: dict[str, Any]) -> None:
         saved_dir.mkdir(exist_ok=True)
@@ -331,17 +340,23 @@ def create_dashboard_app(
     def list_recordings() -> list[dict[str, Any]]:
         out = []
         for path in sorted(root.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True):
-            sessions, summaries = load(path)
+            try:
+                _, summaries, bad = load(path)
+            except Exception as exc:  # one damaged file must not hide all the others
+                summaries, bad, problem = [], [], f"this file cannot be read: {exc!r}"
+            else:
+                problem = None
             rows = []
-            for s, events in zip(summaries, sessions):
-                done = saved(path.name, s["index"], events) if s["failure"] else None
+            for s in summaries:
+                done = saved(path.name, s["index"], s["fingerprint"]) if s["failure"] else None
                 rows.append({**s, "investigated": None if done is None else {
                     "at": done.get("analyzed_at"),
                     "from": done["result"]["request_count"],
                     "to": len(done["result"]["minimal"]),
                 }})
             target = target_for(path.name)
-            out.append({"file": path.name, "modified": path.stat().st_mtime, "app": target and target.target, "sessions": rows})
+            out.append({"file": path.name, "modified": path.stat().st_mtime, "app": target and target.target,
+                        "sessions": rows, "unreadable_lines": len(bad), "error": problem})
         return out
 
     @api.put("/api/recordings/{name}")
@@ -393,11 +408,13 @@ def create_dashboard_app(
         started = time.perf_counter()
         with replay_lock:
             try:
-                repro = find_minimal(Replayer(target.factory, reset=target.reset), events, **cfg)
+                repro = find_minimal(Replayer(target.factory, reset=target.reset, timeout=timeout), events, **cfg)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             except NotReproducible as exc:
                 raise HTTPException(422, f"could not reproduce: {exc}") from exc
+            except ReplayError as exc:
+                raise HTTPException(422, f"replay stopped: {exc}") from exc
         source = regression_test_source(repro, target.target or "your.module:create_app", target.reset_target, name)
         result = analysis_json(repro, requests_from_events(events), source)
         record = {"analyzed_at": time.time(), "seconds": round(time.perf_counter() - started, 3),
@@ -409,7 +426,7 @@ def create_dashboard_app(
     @api.get("/api/recordings/{name}/sessions/{n}/analysis")
     def get_analysis(name: str, n: int) -> dict[str, Any]:
         events = session(name, n)
-        done = saved(name, n, events)
+        done = saved(name, n, fingerprint(events))
         if done is None:
             raise HTTPException(404, "this session has not been investigated yet")
         return {**done["result"], "saved": {k: done.get(k) for k in ("analyzed_at", "seconds", "settings")}}
@@ -417,7 +434,7 @@ def create_dashboard_app(
     @api.get("/api/recordings/{name}/sessions/{n}/report")
     def get_report(name: str, n: int, fmt: str = "html") -> Response:
         events = session(name, n)
-        done = saved(name, n, events)
+        done = saved(name, n, fingerprint(events))
         if done is None:
             raise HTTPException(404, "investigate this session first, then download its report")
         detail = session_detail(events)
@@ -464,8 +481,8 @@ def create_dashboard_app(
                         if not line.strip():
                             continue
                         try:
-                            e = Event.from_dict(json.loads(line))
-                        except Exception:
+                            e = parse_event(line)
+                        except ValueError:
                             continue
                         if last_seq is None or e.seq <= last_seq:
                             if e.seq == 1 or last_seq is not None:

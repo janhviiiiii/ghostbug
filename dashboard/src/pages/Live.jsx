@@ -32,7 +32,7 @@ function apply(m, e) {
     m.session = e.session;
   } else if (e.kind === "response") {
     const row = m.rows.get(e.trace_id);
-    if (row) Object.assign(row, { status: e.status, ms: e.duration_ms });
+    if (row) Object.assign(row, { status: e.cancelled ? "cancelled" : e.status, ms: e.duration_ms });
     if (e.status >= 500) m.errors += 1;
     else if (e.status >= 400) m.client += 1;
   } else if (e.kind === "exception") {
@@ -148,7 +148,7 @@ export default function Live({ info, recordings, refresh }) {
           ) : (
             <ol className="live-feed">
               {view.rows.map((r) => {
-                const kind = r.status == null ? null : statusKind(r.status, r.error);
+                const kind = r.status == null ? null : statusKind(r.status, r.error, r.status === "cancelled");
                 return (
                   <li key={r.id} className={`live-row ${r.error ? "is-crash" : ""}`}>
                     <span className="mono small muted">{new Date(r.t * 1000).toLocaleTimeString()}</span>

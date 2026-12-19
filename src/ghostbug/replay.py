@@ -23,12 +23,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import inspect
+import time
 import traceback
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable
 
 from ghostbug.events import Event, EventKind
-from ghostbug.recorder import Recorder
+from ghostbug.recorder import Recorder, replay_mode
 
 ASGIApp = Callable[..., Any]
 
@@ -36,6 +37,20 @@ ASGIApp = Callable[..., Any]
 # them, or the recorder replaced their value with "[redacted]".
 _SKIP_HEADERS = {"content-length", "transfer-encoding", "connection"}
 _REDACTED = "[redacted]"
+
+DEFAULT_TIMEOUT = 30.0  # seconds one replayed request may take
+
+
+class ReplayError(Exception):
+    """The replay could not be carried out, so it says nothing about the bug."""
+
+
+class ReplayTimeout(ReplayError):
+    """A request did not finish in time."""
+
+
+class IncompleteRecording(ReplayError):
+    """The recording does not hold everything needed to send a request again."""
 
 
 @dataclass(frozen=True)
@@ -57,6 +72,7 @@ class RecordedRequest:
     # server could have applied them in either order.
     start_ns: int | None = None
     end_ns: int | None = None
+    cancelled: bool = False  # it was stopped before the app answered
 
     @property
     def name(self) -> str:
@@ -166,10 +182,13 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
     status_by_trace: dict[str, int] = {}
     exception_by_trace: dict[str, str] = {}
     end_by_trace: dict[str, int] = {}
+    cancelled: set[str] = set()
     for e in events:
         if e.kind is EventKind.RESPONSE:
             status_by_trace[e.trace_id] = e.payload.get("status")
             end_by_trace[e.trace_id] = e.mono_ns
+            if e.payload.get("cancelled"):
+                cancelled.add(e.trace_id)
         elif e.kind is EventKind.EXCEPTION:
             exception_by_trace.setdefault(e.trace_id, e.payload.get("type"))
 
@@ -197,6 +216,7 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
                 recorded_exception=exception_by_trace.get(e.trace_id),
                 start_ns=e.mono_ns,
                 end_ns=end_by_trace.get(e.trace_id),
+                cancelled=e.trace_id in cancelled,
             )
         )
     return requests
@@ -268,6 +288,29 @@ async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
     return result
 
 
+def _run_loop(coro: Any) -> Any:
+    """Like ``asyncio.run``, but cleaning up after a stuck app cannot hang as well."""
+    loop = asyncio.new_event_loop()
+    stuck = False
+    try:
+        asyncio.set_event_loop(loop)
+        return loop.run_until_complete(coro)
+    except ReplayTimeout:
+        stuck = True
+        raise
+    finally:
+        left = asyncio.all_tasks(loop)
+        for task in left:
+            task.cancel()
+        if left:
+            loop.run_until_complete(asyncio.wait(left, timeout=1))
+        loop.run_until_complete(loop.shutdown_asyncgens())
+        if not stuck:  # this one waits for threads, and a stuck thread never ends
+            loop.run_until_complete(loop.shutdown_default_executor())
+        asyncio.set_event_loop(None)
+        loop.close()
+
+
 # ---------------------------------------------------------------- the replayer
 
 
@@ -280,6 +323,11 @@ class Replayer:
 
     ``reset`` is called before every run, for state the factory does not own,
     such as module-level dicts, a test database or a cache.
+
+    ``timeout`` is how long one request may take, in seconds (None: no limit).
+    When it is exceeded the whole search stops with :class:`ReplayTimeout`: the
+    stuck request may still change the app's state, so later replays could not
+    be trusted. Code that blocks the event loop itself cannot be interrupted.
     """
 
     def __init__(
@@ -287,9 +335,11 @@ class Replayer:
         app_factory: Callable[..., ASGIApp],
         reset: Callable[[], None] | None = None,
         header_overrides: dict[str, str] | None = None,
+        timeout: float | None = DEFAULT_TIMEOUT,
     ):
         self.app_factory = app_factory
         self.reset = reset
+        self.timeout = timeout
         self.header_overrides = {k.lower(): v for k, v in (header_overrides or {}).items()}
         try:
             self._wants_recorder = "recorder" in inspect.signature(app_factory).parameters
@@ -315,8 +365,9 @@ class Replayer:
         ``expected`` is the failure to look for. With ``stop_on_failure``,
         the run stops as soon as it is seen, which keeps searches fast.
         """
-        app, recorder = self._build()
-        steps = asyncio.run(self._run(app, requests, expected, stop_on_failure))
+        with replay_mode():
+            app, recorder = self._build()
+            steps = _run_loop(self._run(app, requests, expected, stop_on_failure))
         return ReplayResult(
             steps=steps,
             expected=expected,
@@ -324,10 +375,30 @@ class Replayer:
         )
 
     async def _run(self, app, requests, expected, stop_on_failure) -> list[StepResult]:
+        """Send the requests, and give up when one of them takes longer than the time limit."""
+        now: dict[str, Any] = {"request": None, "since": time.monotonic()}  # the request being handled
+        sending = asyncio.ensure_future(self._send_all(app, requests, expected, stop_on_failure, now))
+        left = self.timeout
+        while True:
+            # asyncio.wait, not wait_for: wait_for would itself wait for a stuck thread.
+            done, _ = await asyncio.wait({sending}, timeout=left)
+            if done:
+                return sending.result()
+            left = now["since"] + self.timeout - time.monotonic()
+            if left <= 0:
+                raise ReplayTimeout(f"{now['request'].name} did not finish within {self.timeout:g} s, so the replay was stopped")
+
+    async def _send_all(self, app, requests, expected, stop_on_failure, now) -> list[StepResult]:
         steps = []
         for req in requests:
             if self.header_overrides:
                 req = replace(req, headers={**req.headers, **self.header_overrides})
+            if req.body_truncated:
+                raise IncompleteRecording(
+                    f"the body of {req.name} was longer than the recorder's limit, so only its beginning was "
+                    f"recorded ({len(req.body):,} bytes). Raise max_body_bytes in GhostBugMiddleware and record again."
+                )
+            now["request"], now["since"] = req, time.monotonic()
             step = await _send_request(app, req)
             steps.append(step)
             if stop_on_failure and expected is not None and expected.matches(step.failure()):

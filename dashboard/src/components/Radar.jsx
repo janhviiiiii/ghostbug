@@ -21,7 +21,7 @@ export default function Radar({ session, onOpen }) {
       // The angle carries the meaning (arrival time). The distance only spreads blips out,
       // clear of the ghost in the middle, so neighbours in time do not sit on each other.
       const radius = 92 + ((r.index * 53) % 98);
-      const kind = statusKind(r.status, r.exception);
+      const kind = statusKind(r.status, r.exception, r.cancelled);
       return {
         r,
         x: 200 + Math.cos(angle) * radius,
@@ -59,7 +59,7 @@ export default function Radar({ session, onOpen }) {
       {hover && (
         <div className="radar-tip" style={{ left: `${(hover.x / 400) * 100}%`, top: `${(hover.y / 400) * 100}%` }}>
           <strong>#{hover.r.index + 1}</strong> {hover.r.method} {hover.r.path}
-          <span>{offset(hover.r.start_ms)} · {hover.r.status}{hover.r.exception ? ` · ${hover.r.exception}` : ""}</span>
+          <span>{offset(hover.r.start_ms)} · {hover.r.cancelled ? "cancelled" : hover.r.status}{hover.r.exception ? ` · ${hover.r.exception}` : ""}</span>
         </div>
       )}
     </div>

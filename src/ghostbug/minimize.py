@@ -50,6 +50,10 @@ class DDStats:
     cache_hits: int = 0  # subsets asked for again and answered from the cache
 
 
+class DoesNotFail(ValueError):
+    """ddmin was given an input that does not fail."""
+
+
 def _split(items: list[int], n: int) -> list[list[int]]:
     """Split ``items`` into ``n`` nearly equal, non-empty, contiguous chunks."""
     size, extra = divmod(len(items), n)
@@ -84,7 +88,7 @@ def ddmin(
 
     current = list(range(len(items)))
     if not test(current):
-        raise ValueError("ddmin needs a failing input to start from")
+        raise DoesNotFail("ddmin needs a failing input to start from")
     if not current or test([]):
         return []
 
@@ -146,8 +150,8 @@ class Reproduction:
         if self.ordering is not None:
             best = self.ordering.first_failing
             lines.append(
-                f"step 2 ordering search: failing order found after {len(self.ordering.trials)} "
-                f"tries ({best.distance} swap(s) from the recording)"
+                f"step 2 ordering search: failing order found at try {self.ordering.found_at} of "
+                f"{len(self.ordering.trials)} ({best.distance} swap(s) from the recording)"
             )
             for first, second in self.ordering.triggers():
                 lines.append(f"       trigger: {self.ordering.label(first)} runs before "
@@ -219,7 +223,7 @@ def find_minimal(
     else:
         ordering = search_orders(
             replayer, original, expected, max_orders=max_orders,
-            runs_per_order=runs_per_test, stop_at_first=False,
+            runs_per_order=runs_per_test, min_hits=min_hits, stop_at_first=False,
         )
         best = ordering.first_failing
         if best is None:
@@ -236,7 +240,13 @@ def find_minimal(
 
     stats = DDStats()
     started = time.perf_counter()
-    kept = ddmin(prefix, lambda sub: fails(sub + [pinned]), stats)
+    try:
+        kept = ddmin(prefix, lambda sub: fails(sub + [pinned]), stats)
+    except DoesNotFail as exc:
+        raise NotReproducible(
+            f"{expected.request_name} crashed once in replay, then not again with the same requests, so the bug is "
+            f"flaky. Use more replays per candidate (now {runs_per_test}, with {min_hits} crash(es) needed)"
+        ) from exc
     seconds = time.perf_counter() - started
     minimal = kept + [pinned]
 
