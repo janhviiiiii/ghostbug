@@ -441,6 +441,6 @@ def test_a_new_event_loop_is_not_waited_for_forever(monkeypatch):
             return real(self, address)
     monkeypatch.setattr(socket.socket, "connect", connect)
     started = time.monotonic()
-    replay._new_loop(wait=0.2).close()
-    assert lost and time.monotonic() - started < 3
+    replay._new_loop().close()
+    assert lost and time.monotonic() - started < 2
     assert socket.getdefaulttimeout() is None

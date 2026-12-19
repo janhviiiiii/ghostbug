@@ -314,11 +314,12 @@ async def _send_request(app: ASGIApp, req: RecordedRequest, state: dict[str, Any
     return result
 
 
-def _new_loop(wait: float = 5.0, tries: int = 4) -> asyncio.AbstractEventLoop:
+def _new_loop(wait: float = 0.25, tries: int = 7) -> asyncio.AbstractEventLoop:
     """A new event loop, without the risk of waiting forever for it.
 
-    On Windows every loop opens a connection to itself. In a run of many thousand replays one such
-    connection was never answered, and Python waits for it without a limit. So: a limit, and another try.
+    On Windows every loop opens a connection to itself. Normally that takes a few milliseconds, but now
+    and then one is never answered, and Python waits for it without a limit. So: a short limit, then
+    another try with twice the time (a quarter of a second at first, 16 seconds at last).
     """
     if sys.platform != "win32":
         return asyncio.new_event_loop()
@@ -332,6 +333,7 @@ def _new_loop(wait: float = 5.0, tries: int = 4) -> asyncio.AbstractEventLoop:
                 raise
         finally:
             socket.setdefaulttimeout(before)
+        wait *= 2
     raise AssertionError("unreachable")
 
 
