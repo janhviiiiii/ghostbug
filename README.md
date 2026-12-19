@@ -69,7 +69,7 @@ The recording file keeps every session the app was started for; `--session` pick
 
 - Requests are rebuilt from the recorded REQUEST events (method, path, query, headers, body) and sent straight into the ASGI app, with no server or network. One replay of the demo takes a few milliseconds.
 - `--app` is a factory, so every run gets a brand-new app. If the factory takes a `recorder` argument, GhostBug passes an in-memory one and collects the replay's own events. `--reset` clears state the factory does not own, such as module-level dicts or a test database.
-- A replay *reproduces* the bug when it fails on the same request with the same exception type as the recording. Redacted headers (such as `Authorization`) are not re-sent. Pass `header_overrides` to `Replayer` to supply test credentials.
+- A replay *reproduces* the bug when it fails on the same request with the same exception type as the recording. Headers that were removed as secret (such as `Authorization`) are not re-sent; secret fields in a body are sent as `[redacted]`. Pass `header_overrides` to `Replayer` to supply test credentials.
 - Requests are replayed one at a time, in arrival order. Trying other orders is Module 3.
 - `examples.shop_app:replay_app` is the shop with its slow inventory service stubbed out, so replays run at full speed.
 
@@ -168,6 +168,32 @@ requests = requests_from_events(load_events("recordings/run.jsonl"))
 replayer = Replayer(create_app, reset=reset_db)
 print(replayer.reproduce(requests, expected_failure(requests), runs=100))
 ```
+
+## Privacy and security
+
+A recording is made to be shared, so secrets are removed **before** anything is written:
+
+| Step | What it removes | Example |
+|---|---|---|
+| By name | headers, query values, and JSON, form and multipart fields at any depth whose name looks secret | `password`, `X-Auth-Token`, `api_key`, `cvv` |
+| By value | the same value repeated in an error message, traceback or custom event of that request | `cannot log in with [redacted]` |
+| By shape | in free text: `password=…`, `Bearer …`, JWTs, `user:password@host`, card numbers | `Authorization: [redacted]` |
+
+Each request lists what was removed (`"redacted": ["body:user.password"]`), never the value. The full list of names is `DEFAULT_FIELDS` in `src/ghostbug/privacy.py`. Change it like this:
+
+```python
+app.add_middleware(GhostBugMiddleware,
+    recorder=Recorder("recordings/run.jsonl", max_bytes=50_000_000, keep_files=5, keep_days=30),
+    redact_fields=["phone", "email*"],   # also remove these
+    keep_fields=["max_tokens"],          # this one is not a secret
+    ignore_paths=["/docs", "/reset"])    # never record these addresses
+```
+
+**What it cannot catch:** a password in a field with an innocent name, a secret inside the URL path, a secret written in your source code, and very short values (under 4 characters) repeated in messages. Look through a recording before you share it. Recordings made before this feature are not cleaned.
+
+**File size.** At 100 MB (`max_bytes`) a recording is renamed to `<name>.old-<date>-<time>.jsonl` and a new one starts. A session that is running at that moment is split in two. Old files are deleted only if you set `keep_files` or `keep_days`.
+
+**Dashboard.** It answers only to this computer and refuses requests that come from other web pages. To open it to other computers you need a token: `ghostbug dashboard --host 0.0.0.0 --token auto` prints a link that contains one. The connection is plain HTTP, so use that only on a network you trust.
 
 ## Minimization: the full pipeline
 

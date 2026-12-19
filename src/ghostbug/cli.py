@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import os
+import secrets
 import sys
 from pathlib import Path
 from typing import Any
@@ -164,9 +165,20 @@ def _dashboard(args: argparse.Namespace) -> int:
     try:
         import uvicorn
 
+        from ghostbug.dashboard.guard import LOCAL_HOSTS, MIN_TOKEN
         from ghostbug.dashboard.server import STATIC, TargetApp, create_dashboard_app
     except ImportError:
         print('the dashboard needs fastapi and uvicorn: pip install "ghostbug[dashboard]"')
+        return 2
+    token = args.token or os.environ.get("GHOSTBUG_TOKEN") or None
+    if token == "auto":
+        token = secrets.token_urlsafe(24)
+    if token and len(token) < MIN_TOKEN:
+        print(f"the token is too short: use at least {MIN_TOKEN} characters, or --token auto")
+        return 2
+    if token is None and args.host.strip("[]") not in LOCAL_HOSTS:
+        print(f"--host {args.host} lets other computers read and delete your recordings and run your app.\n"
+              "Add --token auto to allow only people who have the link.")
         return 2
     _add_cwd()
     routers, salt = [], None
@@ -197,10 +209,11 @@ def _dashboard(args: argparse.Namespace) -> int:
         cache_salt=salt,
         extra_apps=extra,
         timeout=args.timeout or None,
+        token=token,
     )
     if not (STATIC / "index.html").is_file():
         print("note: the web page is not built; only the API is served (cd dashboard; npm run build)")
-    url = f"http://{args.host}:{args.port}"
+    url = f"http://{args.host}:{args.port}" + (f"/?token={token}" if token else "")
     print(f"GhostBug dashboard: {url}   (Ctrl+C to stop)")
     if not args.app and not extra:
         print("browsing only: pass --app (and --reset) to enable 'Find minimal reproduction'")
@@ -269,6 +282,9 @@ def main(argv: list[str] | None = None) -> int:
                          'reset: --app-for "tickets*.jsonl" examples.ticket_app:replay_app')
     dp.add_argument("--host", default="127.0.0.1")
     dp.add_argument("--port", type=int, default=8001)
+    dp.add_argument("--token", metavar="SECRET",
+                    help="ask for this token; needed when --host is not this computer. 'auto' makes one. "
+                         "The variable GHOSTBUG_TOKEN works too and does not show in the process list")
     dp.add_argument("--verify-runs", type=int, default=20,
                     help="replays of the minimal sequence to measure reliability (default 20)")
     dp.add_argument("--lab", action="append", metavar="MODULE",

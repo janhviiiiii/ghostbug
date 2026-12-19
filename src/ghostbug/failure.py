@@ -32,6 +32,8 @@ import sysconfig
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence
 
+from ghostbug.privacy import DEFAULT as REDACT
+
 if TYPE_CHECKING:
     from ghostbug.replay import RecordedRequest
 
@@ -179,7 +181,8 @@ class Failure:
             return True
         if other.message is None:
             return False
-        a, b = clean_message(self.message), clean_message(other.message)
+        # The recorded message has no secrets in it, so take them out of the other one too.
+        a, b = clean_message(REDACT.text(self.message)), clean_message(REDACT.text(other.message))
         if self.exception_type == "AssertionError":
             a, b = _PYTEST.sub("", a), _PYTEST.sub("", b)
         return a == b

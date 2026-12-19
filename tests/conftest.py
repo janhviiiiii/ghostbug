@@ -1,6 +1,9 @@
 import pytest
 
 from examples import shop_app, ticket_app
+from ghostbug.dashboard import guard
+
+guard.LOCAL_HOSTS.add("testserver")  # the name TestClient uses for the app
 
 
 @pytest.fixture(autouse=True)

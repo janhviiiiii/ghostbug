@@ -17,8 +17,10 @@ import asyncio
 import base64
 import time
 import traceback
+from collections import deque
 from typing import Any, Awaitable, Callable, Iterable
 
+from ghostbug import privacy
 from ghostbug.events import EventKind
 from ghostbug.failure import Answer, Check
 from ghostbug.recorder import Recorder, _current_recorder, _current_trace, log, new_trace_id, set_recorder
@@ -28,18 +30,15 @@ Message = dict[str, Any]
 Receive = Callable[[], Awaitable[Message]]
 Send = Callable[[Message], Awaitable[None]]
 
-DEFAULT_REDACT = ("authorization", "cookie", "set-cookie", "x-api-key", "proxy-authorization")
 DEFAULT_IGNORE = ("/docs", "/redoc", "/openapi.json", "/favicon.ico")
 
 
-def _encode_body(body: bytes, limit: int) -> dict[str, Any]:
-    truncated = len(body) > limit
-    body = body[:limit]
+def _encode_body(body: bytes) -> dict[str, Any]:
     try:
         text, encoding = body.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
         text, encoding = base64.b64encode(body).decode("ascii"), "base64"
-    return {"body": text, "body_encoding": encoding, "body_truncated": truncated}
+    return {"body": text, "body_encoding": encoding}
 
 
 def _text(exc: BaseException) -> str:
@@ -54,7 +53,9 @@ class GhostBugMiddleware:
         self,
         app: Callable[[Scope, Receive, Send], Awaitable[None]],
         recorder: Recorder,
-        redact_headers: Iterable[str] = DEFAULT_REDACT,
+        redact_headers: Iterable[str] = (),
+        redact_fields: Iterable[str] = (),
+        keep_fields: Iterable[str] = (),
         ignore_paths: Iterable[str] = DEFAULT_IGNORE,
         max_body_bytes: int = 64 * 1024,
         checks: Iterable[Check] = (),
@@ -62,7 +63,10 @@ class GhostBugMiddleware:
     ):
         self.app = app
         self.recorder = recorder
+        # Secrets are found by name (privacy.DEFAULT_FIELDS). redact_fields adds names for headers, query
+        # values and body fields, redact_headers for headers only; keep_fields takes a default name back out.
         self.redact = {h.lower() for h in redact_headers}
+        self.redactor = privacy.Redactor(redact_fields, keep_fields)
         self.ignore = tuple(ignore_paths)
         self.max_body_bytes = max_body_bytes
         # Checks find bugs that do not crash (see ghostbug.failure.Answer). They see the whole
@@ -77,26 +81,22 @@ class GhostBugMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # Read the whole body first: replay needs it, and recording the request
-        # event before the app runs keeps the event order faithful.
-        chunks: list[bytes] = []
+        # Read the body first: replay needs it, and recording the request event before the
+        # app runs keeps the event order faithful. Past the limit it is not recorded in full
+        # anyway, so the rest goes straight to the app instead of filling the memory.
+        read: deque[Message] = deque()
+        body = b""
         while True:
             message = await receive()
+            read.append(message)
             if message["type"] != "http.request":
                 break  # client disconnected before sending everything
-            chunks.append(message.get("body", b""))
-            if not message.get("more_body", False):
+            body += message.get("body", b"")
+            if not message.get("more_body", False) or len(body) > self.max_body_bytes:
                 break
-        body = b"".join(chunks)
-
-        body_sent = False
 
         async def replay_receive() -> Message:
-            nonlocal body_sent
-            if not body_sent:
-                body_sent = True
-                return {"type": "http.request", "body": body, "more_body": False}
-            return await receive()
+            return read.popleft() if read else await receive()
 
         status: dict[str, int | None] = {"code": None}
         pieces: list[bytes] = []  # the answer, kept only for the checks
@@ -117,21 +117,13 @@ class GhostBugMiddleware:
         trace_id = new_trace_id()
         token = _current_trace.set(trace_id)
         recorder_token = _current_recorder.set(self.recorder)
+        redaction = privacy.RequestRedaction(self.redactor)
+        redaction_token = privacy.current.set(redaction)
         name = f"{scope['method']} {scope['path']}"
         start = time.perf_counter()
         cancelled = crashed = False
         try:
-            self.recorder.record(
-                EventKind.REQUEST,
-                name,
-                {
-                    "method": scope["method"],
-                    "path": scope["path"],
-                    "query": scope.get("query_string", b"").decode("latin-1"),
-                    "headers": self._headers(scope),
-                    **_encode_body(body, self.max_body_bytes),
-                },
-            )
+            self.recorder.record(EventKind.REQUEST, name, self._request(scope, body, redaction))
             try:
                 await self.app(scope, replay_receive, capture_send)
             except asyncio.CancelledError:
@@ -139,7 +131,7 @@ class GhostBugMiddleware:
                 raise
             except Exception as exc:
                 crashed = True
-                seen = (type(exc).__name__, _text(exc), traceback.format_exc())
+                seen = self._crash(exc, redaction)
                 report["exception"] = seen
                 self.recorder.record(EventKind.EXCEPTION, name, dict(zip(("type", "message", "traceback"), seen)))
                 raise
@@ -155,10 +147,12 @@ class GhostBugMiddleware:
                         self._warn_once("size", "GhostBug: the answer to %s is over %s bytes and was not checked. "
                                         "Raise max_checked_bytes to check it.", name, self.max_checked_bytes)
                     elif failed := self._failed_check(Answer(scope["method"], scope["path"], code, b"".join(pieces))):
+                        failed = failed[0], redaction.text(failed[1])
                         report["failed_check"] = failed
                         answer["failed_check"] = {"name": failed[0], "message": failed[1]}
                 self.recorder.record(EventKind.RESPONSE, name, answer)
         finally:
+            privacy.current.reset(redaction_token)
             _current_recorder.reset(recorder_token)
             _current_trace.reset(token)
 
@@ -179,9 +173,29 @@ class GhostBugMiddleware:
             self._warned.add(key)
             log.warning(*message)
 
-    def _headers(self, scope: Scope) -> dict[str, str]:
-        headers = {}
-        for raw_key, raw_value in scope.get("headers", []):
-            key = raw_key.decode("latin-1").lower()
-            headers[key] = "[redacted]" if key in self.redact else raw_value.decode("latin-1")
-        return headers
+    def _request(self, scope: Scope, body: bytes, redaction: privacy.RequestRedaction) -> dict[str, Any]:
+        request = {"method": scope["method"], "path": scope["path"]}
+        try:
+            headers = {}
+            for raw_key, raw_value in scope.get("headers", []):
+                key = raw_key.decode("latin-1").lower()
+                headers[key] = redaction.header(key, raw_value.decode("latin-1"), secret=key in self.redact)
+            request["headers"] = headers
+            request["query"] = redaction.query(scope.get("query_string", b"").decode("latin-1"))
+            cut = len(body) > self.max_body_bytes
+            body = redaction.body(body[: self.max_body_bytes], headers.get("content-type", ""))
+            request.update(_encode_body(body), body_truncated=cut)
+            if redaction.found:
+                request["redacted"] = list(redaction.found)
+            return request
+        except Exception as exc:  # never break the app, and never store what could not be cleaned
+            self._warn_once("redact", "GhostBug: %s could not be cleaned of secrets (%s), so only its name was "
+                            "recorded.", scope["path"], type(exc).__name__)
+            return {"query": "", "headers": {}, **_encode_body(b""), **request, "body_truncated": True}
+
+    def _crash(self, exc: BaseException, redaction: privacy.RequestRedaction) -> tuple[str, str, str]:
+        kind = type(exc).__name__
+        try:
+            return kind, redaction.text(_text(exc)), redaction.traceback(traceback.format_exc())
+        except Exception:
+            return kind, "<the message could not be cleaned of secrets>", ""

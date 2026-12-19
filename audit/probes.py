@@ -505,7 +505,7 @@ def p18():
     from ghostbug.dashboard.server import create_dashboard_app
     with tempfile.TemporaryDirectory() as d:
         c = TestClient(create_dashboard_app(d, shop_app.replay_app, shop_app.carts.clear, verify_runs=3,
-                                            routers=[lab.router], cache_salt=lab.cache_salt))
+                                            routers=[lab.router], cache_salt=lab.cache_salt), base_url="http://127.0.0.1")
         p = next(x for x in lab.PRESETS if x["id"] == "coupon-simple")
         run = c.post("/api/lab/run", json={"steps": p["steps"], "noise": 5, "slow_inventory": False}).json()
         base = f"/api/recordings/lab.jsonl/sessions/{run['session']}"

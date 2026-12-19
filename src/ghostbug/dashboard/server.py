@@ -48,6 +48,7 @@ from ghostbug.minimize import NotReproducible, Reproduction, find_minimal, regre
 from ghostbug.ordering import concurrent_pairs, happens_before
 from ghostbug.recorder import parse_event, read_events, split_sessions
 from ghostbug.replay import DEFAULT_TIMEOUT, RecordedRequest, ReplayError, Replayer, requests_from_events
+from ghostbug.dashboard.guard import Guard
 from ghostbug.dashboard.report import report_html, report_markdown
 
 STATIC = Path(__file__).parent / "static"
@@ -187,6 +188,7 @@ def session_detail(events: list[Event]) -> dict[str, Any]:
                 "status": r.recorded_status,
                 "exception": r.recorded_exception,
                 "cancelled": r.cancelled,
+                "redacted": r.redacted,
                 "problem": r.recorded_exception or (f"check {r.recorded_check[0]}" if r.recorded_check else None),
                 "failed_check": r.recorded_check and dict(zip(("name", "message"), r.recorded_check)),
                 "start_ms": ms(r.start_ns),
@@ -250,8 +252,12 @@ def create_dashboard_app(
     cache_salt: Callable[[], str] | None = None,
     extra_apps: list[TargetApp] | None = None,
     timeout: float | None = DEFAULT_TIMEOUT,
+    token: str | None = None,
 ) -> FastAPI:
-    """Build the dashboard. Without any app it only browses recordings."""
+    """Build the dashboard. Without any app it only browses recordings.
+
+    Without a ``token`` it answers only to the names of this computer (see :mod:`ghostbug.dashboard.guard`).
+    """
     targets = list(extra_apps or [])
     if app_factory is not None:
         targets.append(TargetApp(app_factory, reset, app_target, reset_target))
@@ -261,6 +267,7 @@ def create_dashboard_app(
 
     root = Path(recordings_dir)
     api = FastAPI(title="GhostBug dashboard", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    api.add_middleware(Guard, token=token)
     root.mkdir(parents=True, exist_ok=True)
     api.state.recordings_dir = root  # plugins write their recordings here
     cache: dict[tuple, dict[str, Any]] = {}
@@ -357,9 +364,11 @@ def create_dashboard_app(
         path = root / name
         if path.exists():
             raise HTTPException(409, f"{name} already exists")
-        body = await request.body()
-        if len(body) > MAX_UPLOAD:
-            raise HTTPException(413, "recordings over 20 MB are not accepted")
+        body = bytearray()
+        async for piece in request.stream():
+            body += piece
+            if len(body) > MAX_UPLOAD:  # checked while it arrives, so it cannot fill the memory
+                raise HTTPException(413, f"recordings over {MAX_UPLOAD // 1024 ** 2} MB are not accepted")
         try:
             events = parse_recording(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as exc:

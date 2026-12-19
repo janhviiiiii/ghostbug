@@ -30,6 +30,7 @@ from typing import Any, Callable, Iterable
 
 from ghostbug.events import Event, EventKind
 from ghostbug.failure import Failure, app_frames, check_mode, expected_failure
+from ghostbug.privacy import REDACTED
 from ghostbug.recorder import Recorder, replay_mode
 
 ASGIApp = Callable[..., Any]
@@ -37,7 +38,6 @@ ASGIApp = Callable[..., Any]
 # Headers that must not be sent again as recorded: the transport recomputes
 # them, or the recorder replaced their value with "[redacted]".
 _SKIP_HEADERS = {"content-length", "transfer-encoding", "connection"}
-_REDACTED = "[redacted]"
 
 DEFAULT_TIMEOUT = 30.0  # seconds one replayed request may take
 
@@ -77,6 +77,7 @@ class RecordedRequest:
     recorded_message: str | None = None
     recorded_traceback: str | None = field(default=None, repr=False)
     recorded_check: tuple[str, str] | None = None  # name and message of the check that rejected the answer
+    redacted: tuple[str, ...] = ()  # what was removed from it as secret, for example "body:password"
 
     @property
     def name(self) -> str:
@@ -207,7 +208,7 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
         headers = {
             k: v
             for k, v in p.get("headers", {}).items()
-            if k not in _SKIP_HEADERS and v != _REDACTED
+            if k not in _SKIP_HEADERS and v != REDACTED
         }
         requests.append(
             RecordedRequest(
@@ -224,6 +225,7 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
                 recorded_message=crash.get("message"),
                 recorded_traceback=crash.get("traceback"),
                 recorded_check=check_by_trace.get(e.trace_id),
+                redacted=tuple(p.get("redacted", ())),
                 start_ns=e.mono_ns,
                 end_ns=end_by_trace.get(e.trace_id),
                 cancelled=e.trace_id in cancelled,
@@ -290,9 +292,9 @@ async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
     result.status = status if status is not None else 500
     result.body = b"".join(chunks)
     result.failed_check = report.get("failed_check")
-    if result.exception_type is None and "exception" in report:
-        # A layer around GhostBug's middleware answered in place of the exception.
-        # The recording holds the exception, so compare that.
+    if "exception" in report:
+        # What the middleware saw is what a recording holds: cleaned of secrets, and also there
+        # when a layer around the middleware answered in place of the exception.
         result.exception_type, result.exception_message, result.traceback = report["exception"]
     return result
 

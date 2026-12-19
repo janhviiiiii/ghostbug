@@ -6,7 +6,7 @@ const PARTS = [
     n: "01",
     name: "Capture",
     plain: "A small piece of middleware sits in front of the app and writes down every request, every answer and every crash, in order, to a file.",
-    tech: "ASGI middleware · JSON Lines · gap-free sequence numbers · secret headers redacted",
+    tech: "ASGI middleware · JSON Lines · gap-free sequence numbers · secrets removed before saving",
   },
   {
     n: "02",

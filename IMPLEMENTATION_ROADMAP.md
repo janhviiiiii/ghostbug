@@ -88,7 +88,18 @@ compares stack frames so that unrelated bugs are not merged. Custom checks also 
 
 **Done when:** P01 shrinks to the recorded bug, and tests show that two errors of the same type on one endpoint are told apart.
 
-## Step 3: Privacy and security (Phase 7)
+## Step 3: Privacy and security (Phase 7) — done
+
+**Result:** D1 to D4 are fixed by `src/ghostbug/privacy.py`, `src/ghostbug/dashboard/guard.py` and rotation in `recorder.py`. P17 finds none of
+its secrets and P24 is refused. The tests are in `tests/test_privacy.py`.
+
+**What is still open:**
+
+- A replay sends `[redacted]` where a secret was, so logins need step 4's test credentials. GhostBug says which fields were removed.
+- Secrets in the URL path, in fields with innocent names and in source code are not found.
+- D5 (nothing stops a replay against a real database) belongs to step 4.
+
+The original plan for this step was:
 
 - Redaction happens **before** writing, for headers, query values and JSON fields at any depth, with extra names in the settings.
 - Error messages are cleaned too. This cannot catch every secret, and the documentation will say so.

@@ -79,7 +79,9 @@ export default function RequestDrawer({ request: r, overlaps, inMinimal, onOpen,
           ))}
         </tbody>
       </table>
-      <p className="muted small">Sensitive headers (Authorization, Cookie…) are redacted when captured, so they are not shown.</p>
+      {r.redacted?.length > 0 && (
+        <p className="muted small">Removed as secret before saving: {r.redacted.map((x, k) => <span key={x}>{k > 0 && ", "}<code>{x}</code></span>)}</p>
+      )}
     </aside>
   );
 }

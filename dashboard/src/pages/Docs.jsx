@@ -192,7 +192,7 @@ export default function Docs() {
             <table className="table">
               <thead><tr><th>kind</th><th>written when</th><th>payload</th></tr></thead>
               <tbody>
-                <tr><td><code>request</code></td><td>a request arrives</td><td>method, path, query, headers (secrets redacted), body</td></tr>
+                <tr><td><code>request</code></td><td>a request arrives</td><td>method, path, query, headers, body (secrets removed), and the names of what was removed</td></tr>
                 <tr><td><code>response</code></td><td>the app answers</td><td>status, duration_ms</td></tr>
                 <tr><td><code>exception</code></td><td>the app raises</td><td>type, message, traceback</td></tr>
                 <tr><td><code>custom</code></td><td>the app calls <code>record_event()</code></td><td>anything the app wants to note</td></tr>

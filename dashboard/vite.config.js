@@ -7,5 +7,6 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   build: { outDir: "../src/ghostbug/dashboard/static", emptyOutDir: true },
-  server: { proxy: { "/api": "http://127.0.0.1:8001" } },
+  // changeOrigin: false keeps Host and Origin equal, which the dashboard checks.
+  server: { proxy: { "/api": { target: "http://127.0.0.1:8001", changeOrigin: false } } },
 });

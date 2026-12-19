@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextvars
+import glob
 import itertools
 import json
 import logging
+import os
 import threading
 import time
 import uuid
@@ -15,9 +17,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Iterator
 
+from ghostbug import privacy
 from ghostbug.events import Event, EventKind
 
 log = logging.getLogger("ghostbug")
+
+DEFAULT_MAX_BYTES = 100 * 1024 * 1024
 
 _current_trace: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "ghostbug_trace_id", default=None
@@ -62,20 +67,40 @@ class Recorder:
     Recording never breaks the app: an event that cannot be stored is counted
     in ``lost`` and logged once, and the app carries on. During a replay no
     file is written at all (see :func:`replay_mode`).
+
+    The data of custom events is cleaned of secrets before it is stored (see
+    :mod:`ghostbug.privacy`); the middleware does the same for requests.
+
+    When the file grows past ``max_bytes`` it is renamed to
+    ``<name>.old-<date>-<time>.jsonl`` and a new one is started (None: never).
+    Of these old files, ``keep_files`` keeps only the newest few and
+    ``keep_days`` only recent ones. Both are off by default, so nothing is
+    deleted unless you ask for it.
     """
 
-    def __init__(self, path: str | Path | None = None, max_events: int = 10_000):
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        max_events: int = 10_000,
+        max_bytes: int | None = DEFAULT_MAX_BYTES,
+        keep_files: int | None = None,
+        keep_days: float | None = None,
+    ):
         self._lock = threading.Lock()
         self._seq = itertools.count(1)
         self._buffer: deque[Event] = deque(maxlen=max_events)
         self.path = Path(path) if path and not _replaying.get() else None
         self.lost = 0  # events that did not reach the file
         self._mid_line = False  # a write failed and may have left half a line
+        self.max_bytes, self.keep_files, self.keep_days = max_bytes, keep_files, keep_days
+        self._rotate_at = max_bytes
         self._file = None
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._mid_line = _ends_mid_line(self.path)
-            self._file = open(self.path, "a", encoding="utf-8")
+            self._open()
+            if self._rotate_at is not None and self._file.tell() >= self._rotate_at:
+                self._rotate()  # at a start, so no session is cut in two
+            self._delete_old()
 
     def record(
         self,
@@ -86,6 +111,8 @@ class Recorder:
     ) -> Event | None:
         if self.path and _replaying.get():
             return None  # a recorder made before the replay began: leave its recording alone
+        if payload and EventKind(kind) is EventKind.CUSTOM:
+            payload = self._clean(name, payload)
         with self._lock:
             event = Event(
                 seq=next(self._seq),
@@ -103,10 +130,54 @@ class Recorder:
                 self._write(event)
         return event
 
+    def _clean(self, name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        redaction = privacy.current.get() or privacy.RequestRedaction(privacy.DEFAULT)
+        try:
+            return redaction.data(payload)
+        except Exception as exc:  # for example data that contains itself
+            with self._lock:
+                self._count_loss(f"the data of event {name!r} cannot be stored ({type(exc).__name__})")
+            return {"not_recorded": type(exc).__name__}
+
+    def _open(self) -> None:
+        self._mid_line = _ends_mid_line(self.path)
+        # Readable only by its owner (on Linux and macOS; Windows uses the folder's permissions).
+        self._file = open(self.path, "a", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600))
+
+    def _rotate(self) -> None:
+        """Put the full file aside and start a new one."""
+        size = self._file.tell()
+        self._file.close()
+        try:
+            self.path.rename(_old_name(self.path))
+            self._rotate_at = self.max_bytes
+        except OSError as exc:  # on Windows: another program has the file open
+            self._rotate_at = size + self.max_bytes // 10 + 1  # go on with the same file and try again later
+            log.warning("GhostBug: %s is full but cannot be renamed now (%s). Recording goes on in the same file.",
+                        self.path, exc)
+        self._open()
+        self._delete_old()
+
+    def _delete_old(self) -> None:
+        """Delete old files past the limits, with their saved investigations. Only files that rotation made."""
+        if self.keep_files is None and self.keep_days is None:
+            return
+        old = sorted(self.path.parent.glob(f"{glob.escape(self.path.stem)}.old-*{self.path.suffix}"), reverse=True)
+        for i, file in enumerate(old):
+            try:
+                too_many = self.keep_files is not None and i >= self.keep_files
+                too_old = self.keep_days is not None and time.time() - file.stat().st_mtime > self.keep_days * 86400
+                if too_many or too_old:
+                    file.unlink()
+                    for saved in (self.path.parent / ".ghostbug").glob(f"{glob.escape(file.name)}.*.json"):
+                        saved.unlink()
+            except OSError as exc:
+                log.warning("GhostBug: the old recording %s could not be deleted (%s)", file, exc)
+
     def _write(self, event: Event) -> None:
         try:
             try:
-                line = json.dumps(event.to_dict(), default=str)
+                line = json.dumps(event.to_dict(), default=lambda x: privacy.DEFAULT.text(str(x)))
             except Exception as exc:  # the app passed something JSON cannot hold
                 self._count_loss(f"the data of event {event.name!r} cannot be stored as JSON ({exc})")
                 line = json.dumps({**replace(event, payload={}).to_dict(), "payload": {"not_recorded": type(exc).__name__}})
@@ -115,6 +186,8 @@ class Recorder:
             self._file.write(start + line + "\n")
             self._file.flush()
             self._mid_line = False
+            if self._rotate_at is not None and self._file.tell() >= self._rotate_at:
+                self._rotate()
         except Exception as exc:  # for example a full disk
             self._count_loss(f"event {event.name!r} could not be written ({exc})")
 
@@ -155,6 +228,14 @@ class Recorder:
 
     def __exit__(self, *exc: object) -> None:
         self.close()
+
+
+def _old_name(path: Path) -> Path:
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for n in itertools.count():
+        new = path.with_name(f"{path.stem}.old-{stamp}-{n:02}{path.suffix}")
+        if not new.exists():
+            return new
 
 
 def _ends_mid_line(path: Path) -> bool:
