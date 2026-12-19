@@ -35,16 +35,16 @@ if TYPE_CHECKING:
 MAX_IDS = 50  # per answer
 
 
-def _stem(word: str) -> str:
+def stem(word: str) -> str:
     """A crude singular, so that "orders", "order", "boxes" and "box" compare equal."""
     word = re.sub(r"ies$", "y", word.lower())
     return re.sub(r"e$", "", re.sub(r"s$", "", word))
 
 
-def _id_kind(name: str) -> str | None:
+def id_kind(name: str) -> str | None:
     """"order_id" -> "order"; "id" -> ""; None when the name is not an id."""
     words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).replace("-", "_").lower().split("_")
-    return _stem("_".join(words[:-1])) if words[-1] in ("id", "ids", "uuid", "guid") else None
+    return stem("_".join(words[:-1])) if words[-1] in ("id", "ids", "uuid", "guid") else None
 
 
 def _unique(value: Any) -> bool:
@@ -72,7 +72,7 @@ def ids_in(body: bytes) -> dict[str, Any]:
         if isinstance(data, dict):
             for k, v in data.items():
                 path = f"{where}.{k}" if where else k
-                if _id_kind(k) is not None and _is_value(v):
+                if id_kind(k) is not None and _is_value(v):
                     found[path] = v
                 elif isinstance(v, (dict, list)):
                     walk(v, path)
@@ -88,13 +88,14 @@ def _url_kind(path: str, value: Any = None) -> str:
     """What a URL is about: the word before ``value`` in it, or else its last word."""
     parts = [unquote(p) for p in path.strip("/").split("/")]
     if value is not None and str(value) in parts[1:]:
-        return _stem(parts[parts.index(str(value), 1) - 1])
-    return _stem(parts[-1])
+        return stem(parts[parts.index(str(value), 1) - 1])
+    return stem(parts[-1])
 
 
-def _kind_at(where: str, value: Any, url: str) -> str:
+def kind_at(where: str, value: Any, url: str) -> str:
+    """What kind of thing an id in an answer belongs to; ``where`` is its place in the answer."""
     *parents, name = re.sub(r"\[\d+\]", "", where).split(".")
-    return _id_kind(name) or (_stem(parents[-1]) if parents and parents[-1] else _url_kind(url, value))
+    return id_kind(name) or (stem(parents[-1]) if parents and parents[-1] else _url_kind(url, value))
 
 
 class IdMap:
@@ -112,7 +113,7 @@ class IdMap:
             new = now.get(where)
             if new is None or new == old:
                 continue
-            self._by_kind[_kind_at(where, old, request.path), str(old)] = new
+            self._by_kind[kind_at(where, old, request.path), str(old)] = new
             if _unique(old):
                 self._anywhere[old] = new
 
@@ -129,17 +130,17 @@ class IdMap:
             return r
         parts = r.path.split("/")
         path = "/".join([parts[0]] + [
-            _quoted(p, self._new(_stem(unquote(before)), unquote(p))) for before, p in zip(parts, parts[1:])
+            _quoted(p, self._new(stem(unquote(before)), unquote(p))) for before, p in zip(parts, parts[1:])
         ])
         about = _url_kind(r.path)
 
         def pair(name: str, value: str) -> str:
-            kind = _id_kind(name)
+            kind = id_kind(name)
             return str(self._new(about if kind == "" else kind, value))
 
         def field(data: Any, kind: str | None, parent: str) -> Any:
             if isinstance(data, dict):
-                return {k: field(v, (parent or about) if _id_kind(k) == "" else _id_kind(k), _stem(k))
+                return {k: field(v, (parent or about) if id_kind(k) == "" else id_kind(k), stem(k))
                         for k, v in data.items()}
             if isinstance(data, list):
                 return [field(v, kind, parent) for v in data]

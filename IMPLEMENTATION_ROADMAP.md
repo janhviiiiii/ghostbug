@@ -179,7 +179,20 @@ set-up and clean-up become pytest fixtures.
 
 **Done when:** in P02 the test passes only for `fixed`, and the custom-header test in P03 fails while the bug is present.
 
-## Step 6: Concurrency and guided search (Phases 4 and 5)
+## Step 6: Concurrency and guided search (Phases 4 and 5) — done
+
+**Result:** C2 is improved and C1 has an experiment. The explanation, pseudocode, cost and comparison are in `ALGORITHM_EXPLANATION.md`, the decisions in
+`RESEARCH_NOTES.md`, the tests in `tests/test_guided.py`. The library recording now crashes at order 2 instead of 518.
+
+**What changed from the plan:** a random share was added to the guided search, after a pilot showed that random search is better when many orders crash.
+
+**What is still open:**
+
+- The worst case is still factorial, and all comparison cases are synthetic (steps 7 and 8).
+- The happens-before step still compares every pair of requests (C4). This matters only for very long recordings.
+- The checkpoint experiment works only for `async` code in GhostBug's own process, and writes no test.
+
+The original plan for this step was:
 
 **In simple words:** if two people are at different shelves, their order does not matter. Try swapping people at the *same* shelf first.
 

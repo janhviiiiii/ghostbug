@@ -37,7 +37,7 @@ def test_settings_are_used_and_validated(dash):
     a = c.post(url, json={"verify_runs": 7, "max_orders": 5}).json()
     assert a["verification"]["runs"] == 7
     assert a["saved"]["settings"] == {"verify_runs": 7, "max_orders": 5, "runs_per_test": 1, "min_hits": 1,
-                                          "match": "strict"}
+                                          "match": "strict", "strategy": "guided"}
     assert c.post(url, json={"runs_per_test": 1, "min_hits": 3}).status_code == 422
     assert c.post(url, json={"verify_runs": -1}).status_code == 422
     # no body: server defaults

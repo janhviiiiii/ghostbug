@@ -106,6 +106,7 @@ class AnalyzeSettings(BaseModel):
     max_orders: int = Field(100, ge=1, le=2000, description="most request orders to try when the recorded order does not crash")
     runs_per_test: int = Field(1, ge=1, le=20, description="replays per candidate, for flaky bugs")
     min_hits: int = Field(1, ge=1, le=20, description="failing replays needed to count a candidate as failing")
+    strategy: Literal["guided", "nearest", "flips", "random"] = Field("guided", description="which request orders are tried first")
     match: Literal["strict", "flexible", "legacy"] = Field("strict", description="when a crash counts as the recorded one")
 
     @model_validator(mode="after")
@@ -237,6 +238,7 @@ def analysis_json(repro: Reproduction, requests: list[RecordedRequest], test_sou
         best = o.first_failing
         ordering = {
             "tries": len(o.trials),
+            "strategy": o.strategy,
             "found_at": o.found_at,
             "exhausted": o.exhausted,
             "failing": len(o.failing),
@@ -245,7 +247,7 @@ def analysis_json(repro: Reproduction, requests: list[RecordedRequest], test_sou
             "failing_order": [index_of[o.requests[i].seq] for i in best.order],
             "triggers": [
                 {"first": index_of[o.requests[a].seq], "second": index_of[o.requests[b].seq]}
-                for a, b in o.triggers()
+                for a, b in repro.triggers()
             ],
         }
     v = repro.verification

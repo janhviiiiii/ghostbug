@@ -11,10 +11,20 @@ This module works out which orders were possible and replays them:
    are *concurrent*: either order is possible. Only orders that keep every
    happens-before pair are tried, so every order tried could really have
    happened.
-2. **Search.** The default ``nearest`` strategy starts from the recorded
-   order and explores outward one swap of adjacent concurrent requests at a
-   time (breadth-first), so orders closest to what was observed are tried
-   first. ``random`` samples possible orders with a fixed seed instead.
+2. **Search.** Four strategies decide what is tried first:
+
+   * ``guided`` (default) flips whole pairs: "let this request take effect
+     after that one". Pairs that touched the same data come first (see
+     :mod:`ghostbug.evidence`). It takes turns with ``random`` and ``nearest``:
+     random orders are good at bugs that many orders show, and the fixed share
+     of ``nearest`` means that wrong clues can delay a failing order but never
+     hide it.
+   * ``flips`` flips pairs without clues and without the other two. It does not reach
+     every order; it is there to see what the clues add.
+   * ``nearest`` starts from the recorded order and explores outward one swap
+     of adjacent concurrent requests at a time (breadth-first).
+   * ``random`` samples possible orders with a fixed seed.
+
 3. **Triggers.** After the search, a concurrent pair (A, B) is a trigger when
    A ran before B in every failing order and B ran before A in at least one
    passing order. That pair is the ordering the bug depends on.
@@ -25,11 +35,15 @@ possible orders grows factorially with the number of concurrent requests.
 
 from __future__ import annotations
 
+import heapq
+import itertools
+import math
 import random
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Iterator, Sequence
 
+from ghostbug.evidence import pair_scores
 from ghostbug.failure import Failure, failing_index
 from ghostbug.replay import RecordedRequest, Replayer
 
@@ -131,7 +145,84 @@ def random_orders(preds: list[set[int]], seed: int = 0, attempts: int = 10_000) 
         yield order
 
 
-STRATEGIES = ("nearest", "random")
+def flip_orders(preds: list[set[int]], scores: dict[tuple[int, int], float]) -> Iterator[Order]:
+    """Orders made by flipping concurrent pairs, the most promising first.
+
+    Flipping (i, j) lets the earlier request i take effect after j and leaves everything else as
+    recorded. It takes one step however many requests lie between them, where swapping neighbours
+    needs one step for each. Single flips are tried alone and in combination, by the product of
+    their scores. Most ordering bugs need very few flips (compare "bug depth" in Burckhardt et al.,
+    ASPLOS 2010), but not all do, so this alone is not a complete search.
+    """
+    pairs = sorted(scores, key=lambda p: (-scores[p], p[1] - p[0], p))
+    if not pairs:
+        return
+    cost = [-math.log(scores[p]) for p in pairs]
+    # Each set of flips comes out exactly once, in order of its score: from a set whose last member is
+    # number k, go on to the set with k+1 added and to the one with k replaced by k+1.
+    heap = [(cost[0], (0,))]
+    while heap:
+        total, chosen = heapq.heappop(heap)
+        order = _flipped(preds, [pairs[k] for k in chosen])
+        if order is not None:
+            yield order
+        k = chosen[-1] + 1
+        if k < len(pairs):
+            heapq.heappush(heap, (total + cost[k], chosen + (k,)))
+            heapq.heappush(heap, (total + cost[k] - cost[k - 1], chosen[:-1] + (k,)))
+
+
+def _flipped(preds: list[set[int]], flips: list[tuple[int, int]]) -> Order | None:
+    """The order closest to the recorded one in which j runs before i for every flip (i, j).
+
+    None when the flips contradict each other or happens-before.
+    """
+    n = len(preds)
+    before = dict(enumerate(preds))
+    for i, j in flips:
+        before[i] = before[i] | {j}
+    after: dict[int, list[int]] = {}
+    missing = [len(before[i]) for i in range(n)]
+    for i in range(n):
+        for j in before[i]:
+            after.setdefault(j, []).append(i)
+    ready = [i for i in range(n) if not missing[i]]
+    heapq.heapify(ready)
+    order = []
+    while ready:
+        i = heapq.heappop(ready)
+        order.append(i)
+        for j in after.get(i, ()):
+            missing[j] -= 1
+            if not missing[j]:
+                heapq.heappush(ready, j)
+    return tuple(order) if len(order) == n else None
+
+
+SAFE_SHARE = 3  # guided search takes every third order from the plain search
+
+
+def guided_orders(preds: list[set[int]], scores: dict[tuple[int, int], float], seed: int = 0) -> Iterator[Order]:
+    """In turn: the next order of :func:`nearest_orders`, of :func:`flip_orders` and a random one.
+
+    This is the safety rule. An order that the plain search reaches as number k is tried here as
+    number 3k at the latest, whatever the scores say, and nothing is ever left out.
+    """
+    plain = nearest_orders(preds)
+    # Random sampling gives up early when it finds little that is new; the plain search goes on.
+    sources = [plain, flip_orders(preds, scores), random_orders(preds, seed, attempts=50)]
+    seen: set[Order] = set()
+    for turn in itertools.count():
+        order = next((o for o in sources[turn % SAFE_SHARE] if o not in seen), None)
+        if order is None:
+            order = next((o for o in plain if o not in seen), None)
+            if order is None:
+                return  # the plain search has seen every order
+        seen.add(order)
+        yield order
+
+
+STRATEGIES = ("guided", "nearest", "flips", "random")
 
 
 # ---------------------------------------------------------------- the search
@@ -158,6 +249,7 @@ class OrderingReport:
     preds: list[set[int]]
     trials: list[OrderTrial] = field(default_factory=list)
     exhausted: bool = False  # True when every possible order was tried
+    strategy: str = "guided"
     # Other failures of the same request that came up: not the bug being looked for.
     other_failures: list[Failure] = field(default_factory=list)
 
@@ -252,7 +344,7 @@ def search_orders(
     replayer: Replayer,
     requests: list[RecordedRequest],
     expected: Failure,
-    strategy: str = "nearest",
+    strategy: str = "guided",
     max_orders: int = 100,
     runs_per_order: int = 1,
     respect_timing: bool = True,
@@ -276,7 +368,18 @@ def search_orders(
     preds = [p & set(range(keep)) for p in preds[:keep]]
 
     report = OrderingReport(requests=requests, expected=expected, preds=preds)
-    orders = nearest_orders(preds) if strategy == "nearest" else random_orders(preds, seed)
+    report.strategy = strategy
+    if strategy == "random":
+        orders = random_orders(preds, seed)
+    elif strategy == "nearest":
+        orders = nearest_orders(preds)
+    else:
+        pairs = concurrent_pairs(preds)
+        if strategy == "guided":
+            orders = guided_orders(preds, pair_scores(requests, pairs, expected), seed)
+        else:
+            recorded = tuple(range(len(requests)))
+            orders = itertools.chain([recorded], flip_orders(preds, dict.fromkeys(pairs, 0.5)))
     for order in orders:
         if len(report.trials) >= max_orders:
             break
@@ -290,6 +393,6 @@ def search_orders(
         if stop_at_first and report.trials[-1].failed:
             break
     else:
-        # Only breadth-first search knows it has seen every order.
-        report.exhausted = strategy == "nearest"
+        # Random sampling and flips do not know whether they have seen every order.
+        report.exhausted = strategy in ("guided", "nearest")
     return report

@@ -23,6 +23,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import inspect
+import socket
+import sys
 import time
 import traceback
 from dataclasses import dataclass, field, replace
@@ -79,6 +81,7 @@ class RecordedRequest:
     recorded_traceback: str | None = field(default=None, repr=False)
     recorded_check: tuple[str, str] | None = None  # name and message of the check that rejected the answer
     recorded_ids: dict[str, Any] = field(default_factory=dict)  # ids in the recorded answer (ghostbug.rewrite)
+    notes: tuple[tuple[str, dict[str, Any]], ...] = field(default=(), repr=False)  # its custom events: name and data
     redacted: tuple[str, ...] = ()  # what was removed from it as secret, for example "body:password"
 
     @property
@@ -191,6 +194,7 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
     check_by_trace: dict[str, tuple[str, str]] = {}
     end_by_trace: dict[str, int] = {}
     ids_by_trace: dict[str, dict[str, Any]] = {}
+    notes_by_trace: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     cancelled: set[str] = set()
     for e in events:
         if e.kind is EventKind.RESPONSE:
@@ -203,6 +207,8 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
                 check_by_trace[e.trace_id] = (failed["name"], failed["message"])
         elif e.kind is EventKind.EXCEPTION:
             exception_by_trace.setdefault(e.trace_id, e.payload)
+        elif e.kind is EventKind.CUSTOM:
+            notes_by_trace.setdefault(e.trace_id, []).append((e.name, e.payload))
 
     requests = []
     for e in events:
@@ -231,6 +237,7 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
                 recorded_traceback=crash.get("traceback"),
                 recorded_check=check_by_trace.get(e.trace_id),
                 recorded_ids=ids_by_trace.get(e.trace_id, {}),
+                notes=tuple(notes_by_trace.get(e.trace_id, ())),
                 redacted=tuple(p.get("redacted") or (f"header:{k}" for k, v in p.get("headers", {}).items() if v == REDACTED)),
                 start_ns=e.mono_ns,
                 end_ns=end_by_trace.get(e.trace_id),
@@ -307,9 +314,30 @@ async def _send_request(app: ASGIApp, req: RecordedRequest, state: dict[str, Any
     return result
 
 
+def _new_loop(wait: float = 5.0, tries: int = 4) -> asyncio.AbstractEventLoop:
+    """A new event loop, without the risk of waiting forever for it.
+
+    On Windows every loop opens a connection to itself. In a run of many thousand replays one such
+    connection was never answered, and Python waits for it without a limit. So: a limit, and another try.
+    """
+    if sys.platform != "win32":
+        return asyncio.new_event_loop()
+    before = socket.getdefaulttimeout()
+    for left in reversed(range(tries)):
+        socket.setdefaulttimeout(wait)
+        try:
+            return asyncio.new_event_loop()
+        except TimeoutError:
+            if not left:
+                raise
+        finally:
+            socket.setdefaulttimeout(before)
+    raise AssertionError("unreachable")
+
+
 def _run_loop(coro: Any) -> Any:
     """Like ``asyncio.run``, but cleaning up after a stuck app cannot hang as well."""
-    loop = asyncio.new_event_loop()
+    loop = _new_loop()
     stuck = False
     try:
         asyncio.set_event_loop(loop)

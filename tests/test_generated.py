@@ -13,7 +13,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 
 from examples import shop_app, ticket_app
-from ghostbug import Recorder, load_events
+from ghostbug import Recorder
 from ghostbug.cli import main
 from ghostbug.integrations.fastapi import GhostBugMiddleware
 from ghostbug.minimize import find_minimal

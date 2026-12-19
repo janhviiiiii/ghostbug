@@ -10,7 +10,7 @@ GhostBug records what happens inside a running FastAPI app. When the app fails, 
 |---|---|
 | 1. Event capture (recorder + FastAPI middleware) | done |
 | 2. Replay (in-process ASGI replay + reproduction rate + CLI) | done |
-| 3. Ordering search (happens-before + nearest-first search + trigger detection) | done |
+| 3. Ordering search (happens-before + guided search + trigger detection) | done |
 | 4. Minimization (delta debugging + regression test output) | done |
 | 5. Web dashboard (React + FastAPI) | done |
 | 6. Bug Lab, benchmark, upload, multi-page UI | done |
@@ -128,10 +128,29 @@ trigger: #5 POST /cart/ravi/coupon runs before #4 POST /cart/ravi/remove
 How it works:
 
 1. **Happens-before.** Request A must come before B if A was answered before B arrived. Requests whose time spans overlap are concurrent, and either order is possible. Only orders that respect every happens-before pair are tried, so each order tried could really have happened.
-2. **Search.** `--strategy nearest` (default) starts from the recorded order and explores one swap of adjacent concurrent requests at a time, breadth-first, so the orders closest to what was observed come first. `--strategy random --seed N` samples orders instead. `--max-orders` caps the number of replays, because possible orders grow factorially.
+2. **Search.** `--strategy guided` (default) first swaps requests that touched the same data as the crash. It takes turns with the two plain searches: `nearest` (closest to the recording first) and `random` (`--seed N`). Because every third try is a plain one, wrong clues can delay a crash but never hide it. An app can help with `touches("cart:ravi", write=True)`. How it works and how it compares: [ALGORITHM_EXPLANATION.md](ALGORITHM_EXPLANATION.md). `--max-orders` caps the number of replays, because possible orders grow factorially.
 3. **Triggers.** A concurrent pair (A, B) is a trigger when A ran before B in every failing order and B before A in at least one passing order.
 
 Requests that began after the failing request ended cannot have caused the failure, so they are left out. `--all-orders` ignores the recorded timing and treats every request as concurrent.
+
+### Experiment: races inside handlers
+
+Whole requests are replayed one after another, so two handlers that interrupt each other cannot be reproduced that way. For `async` code there is an
+experiment. Mark the places where a handler may be interrupted, record the bug, and search:
+
+```python
+from ghostbug import checkpoint
+
+left = state["stock"]
+await checkpoint("stock read")      # does nothing in normal operation
+state["stock"] = left - 1
+```
+
+```
+ghostbug interleave recordings/shop.jsonl --app shop:create_app
+```
+
+It works only for apps replayed in GhostBug's own process, and does not control threads or databases.
 
 ## A second app: cinema tickets on SQLite
 
@@ -276,7 +295,7 @@ It has seven pages:
 |---|---|---|
 | Home | `/` | The problem, an interactive pipeline (click a stage: what it does, input, output, file), live totals, a guide to the pages. |
 | Sessions | `/sessions` | Every recording and session; filter, search, sort; upload a `.jsonl` recording (checked line by line); delete one. |
-| Investigate | `/sessions/<file>/<n>` | One session as a story: overview radar, the crash, the live investigation (replay → reorder → shrink → verify), the minimal steps with a pytest test, and a timeline of every request. `?analyze=1` starts it on open. **Settings** (verification replays, max orders, replays per candidate, crashes needed) change the run; results are saved and shown again on the next visit; the answer can be downloaded as a Markdown or HTML report. |
+| Investigate | `/sessions/<file>/<n>` | One session as a story: overview radar, the crash, the live investigation (replay → reorder → shrink → verify), the minimal steps with a pytest test, and a timeline of every request. `?analyze=1` starts it on open. **Settings** (verification replays, max orders, replays per candidate, crashes needed, same-bug rule, order search) change the run; results are saved and shown again on the next visit; the answer can be downloaded as a Markdown or HTML report. |
 | Bug Lab | `/lab` | Dynamic input: build a scenario for the shop or the cinema step by step (app, user, action, item or seat, "same time as previous"), add background traffic, switch the app's two bugs on or off, run it, then investigate the recording. |
 | Live | `/live` | Watches a recording grow over Server-Sent Events: feed of requests, requests-per-second chart, active users, and a crash alert that links to the investigation. *Live demo traffic* records a Bug Lab preset slowly into `live.jsonl` (shop) or `tickets-live.jsonl` (cinema). |
 | Benchmark | `/benchmark` | Runs a suite of 12 scenarios from both apps end to end; live table, recorded-vs-minimal chart, pass rate, reduction, reliability; CSV export. `?run=1` starts it on open. |

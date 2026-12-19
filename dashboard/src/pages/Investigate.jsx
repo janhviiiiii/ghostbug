@@ -31,7 +31,7 @@ export default function Investigate({ file, index, autoAnalyze, info, recordings
   const [openRequest, setOpenRequest] = useState(null);
   const [savedChecked, setSavedChecked] = useState(false);
   // How hard the investigation tries; see the settings panel in section (03).
-  const [settings, setSettings] = useState({ verify_runs: null, max_orders: 100, runs_per_test: 1, min_hits: 1, match: "strict" });
+  const [settings, setSettings] = useState({ verify_runs: null, max_orders: 100, runs_per_test: 1, min_hits: 1, match: "strict", strategy: "guided" });
 
   useEffect(() => {
     api.session(file, index).then(setSession, (e) => setError(e.message));

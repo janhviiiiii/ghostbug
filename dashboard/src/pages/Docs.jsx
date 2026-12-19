@@ -26,9 +26,10 @@ const ALGORITHM = `find_minimal(recording):                       # src/ghostbug
     if replay(requests) crashes the same way:       # same request, exception, message and place in the code
         failing = requests
     else:
-    # 2. Reorder — try the orders the timestamps allow, nearest first
+    # 2. Reorder — try the orders the timestamps allow, the promising ones first
         hb = happens_before(requests)               # A ended before B started  ⇒  A stays before B
-        for order in nearest_orders(requests, hb):  # breadth-first over adjacent swaps
+        clues = pair_scores(requests)               # who touched the same data as the crash?
+        for order in guided_orders(hb, clues):      # in turn: nearest, best clue, random
             if replay(order) crashes: failing = order; break
         else: raise NotReproducible
 
@@ -154,7 +155,7 @@ export default function Docs() {
             <pre className="code">{DDMIN}</pre>
             <div className="three">
               <div className="glass"><b className="accent">Why a fresh app each replay</b><p>Every replay starts from the same empty state (the reset hook clears the shop's carts; the cinema gets a new in-memory database), so results don't leak between attempts.</p></div>
-              <div className="glass"><b className="accent">Why nearest orders first</b><p>The real interleaving was probably close to the recorded one, so orders with fewer swaps are tried first. Usually a few tries suffice.</p></div>
+              <div className="glass"><b className="accent">Why guided orders</b><p>If two requests used different data, their order does not matter. So pairs that share data with the crash are swapped first. Clues can be wrong, so every third try comes from the plain nearest-first search, and no order is ever left out.</p></div>
               <div className="glass"><b className="accent">Why it's cached</b><p>ddmin often asks about the same subset twice; each answer is remembered, so the number of real replays stays small.</p></div>
             </div>
           </Doc>

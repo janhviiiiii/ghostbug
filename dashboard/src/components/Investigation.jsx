@@ -197,6 +197,15 @@ function Settings({ settings, setSettings, info, disabled }) {
           <option value="legacy">legacy</option>
         </select>
       </label>
+      <label className="setting" title="Which request orders are tried first. Guided: swap requests that touched the same data, mixed with the other two. Nearest: closest to the recording. Random: any possible order.">
+        <span>Order search</span>
+        <select className="field" style={{ width: 112 }} value={settings.strategy} disabled={disabled}
+          onChange={(e) => setSettings((s) => ({ ...s, strategy: e.target.value }))}>
+          <option value="guided">guided</option>
+          <option value="nearest">nearest</option>
+          <option value="random">random</option>
+        </select>
+      </label>
       <p className="muted small">Raise replays per candidate for bugs that only crash some of the time.</p>
     </details>
   );

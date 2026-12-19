@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Sequence, TypeVar
 
 from ghostbug.events import Event
+from ghostbug.evidence import explain
 from ghostbug.failure import Failure, expected_failure, near_misses
 from ghostbug.ordering import OrderingReport, search_orders
 from ghostbug.replay import (
@@ -146,6 +147,18 @@ class Reproduction:
         """The failure the minimal sequence ends in. Its numbers may differ from the recorded ones."""
         return self.final.steps[self.final.reproduced_at].failure() if self.final else None
 
+    def triggers(self) -> list[tuple[int, int]]:
+        """The pairs whose order decides about the crash, as indexes into ``ordering.requests``.
+
+        With many overlapping requests some pairs look decisive only by chance. A pair that is not in
+        the minimal sequence cannot matter, so it is left out.
+        """
+        if self.ordering is None:
+            return []
+        kept = {r.seq for r in self.minimal}
+        requests = self.ordering.requests
+        return [(a, b) for a, b in self.ordering.triggers() if requests[a].seq in kept and requests[b].seq in kept]
+
     def summary(self) -> str:
         e = self.expected
         lines = [
@@ -159,11 +172,14 @@ class Reproduction:
             best = self.ordering.first_failing
             lines.append(
                 f"step 2 ordering search: failing order found at try {self.ordering.found_at} of "
-                f"{len(self.ordering.trials)} ({best.distance} swap(s) from the recording)"
+                f"{len(self.ordering.trials)}, {self.ordering.strategy} search ({best.distance} swap(s) from the recording)"
             )
-            for first, second in self.ordering.triggers():
+            for first, second in self.triggers():
                 lines.append(f"       trigger: {self.ordering.label(first)} runs before "
                              f"{self.ordering.label(second)}")
+                shared = explain(self.ordering.requests, first, second)
+                if shared:
+                    lines.append(f"                both touched: {', '.join(shared[:3])}")
         else:
             lines.append("step 2 ordering search: not needed")
         lines.append(
@@ -206,6 +222,8 @@ def find_minimal(
     min_hits: int = 1,
     max_orders: int = 100,
     verify_runs: int = 20,
+    strategy: str = "guided",
+    seed: int = 0,
 ) -> Reproduction:
     """Find a minimal request sequence that reproduces the recording's failure.
 
@@ -239,6 +257,7 @@ def find_minimal(
         ordering = search_orders(
             replayer, original, expected, max_orders=max_orders,
             runs_per_order=runs_per_test, min_hits=min_hits, stop_at_first=False,
+            strategy=strategy, seed=seed,
         )
         best = ordering.first_failing
         if best is None:

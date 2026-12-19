@@ -31,7 +31,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.testclient import TestClient
 
-from ghostbug import Recorder, load_events, record_event, split_sessions
+from ghostbug import Recorder, checkpoint, load_events, record_event, split_sessions
 from ghostbug.events import EventKind
 from ghostbug.integrations.fastapi import GhostBugMiddleware
 from ghostbug.minimize import NotReproducible, find_minimal
@@ -283,18 +283,19 @@ def p07():
 
 def counter_app(recorder=None):
     """Lost update: both requests read, both wait, both write. No serial order can do this."""
-    app, state = FastAPI(), {"stock": 2}
+    app, state = FastAPI(), {"stock": 2, "sold": 0}
     app.add_middleware(GhostBugMiddleware, recorder=recorder or Recorder())
 
     @app.post("/buy")
     async def buy():
         left = state["stock"]
+        await checkpoint("stock read")  # does nothing except in ghostbug.interleave
         await asyncio.sleep(0.05)
-        state["stock"] = left - 1
+        state["stock"], state["sold"] = left - 1, state["sold"] + 1
 
     @app.get("/audit")
     async def audit():
-        assert state["stock"] == 0, f"stock is {state['stock']}, two were sold"
+        assert state["stock"] + state["sold"] == 2, f"stock is {state['stock']}, {state['sold']} were sold"
     return app
 
 
@@ -310,6 +311,10 @@ def p08():
     asyncio.run(_race(counter_app(rec), ["/buy", "/buy"], "/audit"))
     print("  recorded:", next(e.payload["message"] for e in rec.events() if e.kind is EventKind.EXCEPTION))
     print("  result  :", minimal_or_error(counter_app, rec.events()))
+    from ghostbug.interleave import search_interleavings
+    reqs = requests_from_events(rec.events())
+    print("  with a checkpoint between read and write:")
+    print("   ", search_interleavings(Replayer(counter_app), reqs, expected_failure(reqs)).summary().replace("\n", "\n    "))
 
 
 @probe("P09", "How many orders nearest-first visits as concurrency grows")

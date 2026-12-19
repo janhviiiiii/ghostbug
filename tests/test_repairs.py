@@ -6,6 +6,8 @@ Each test pins down one finding of PROJECT_AUDIT.md (the code in brackets).
 import asyncio
 import json
 import logging
+import socket
+import sys
 import threading
 import time
 
@@ -14,7 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from examples import shop_app
-from ghostbug import Recorder, load_events, read_events, record_event, split_sessions
+from ghostbug import Recorder, load_events, read_events, record_event, replay, split_sessions
 from ghostbug.cli import main
 from ghostbug.dashboard.server import create_dashboard_app, fingerprint
 from ghostbug.events import EventKind
@@ -425,3 +427,20 @@ def test_dashboard_is_usable_after_a_stuck_replay(tmp_path):
     assert res.status_code == 422 and "did not finish" in res.json()["detail"]
     stuck["on"] = False  # the lock was released
     assert c.post("/api/recordings/run.jsonl/sessions/0/analyze").status_code == 200
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows connects every event loop to itself")
+def test_a_new_event_loop_is_not_waited_for_forever(monkeypatch):
+    """Found in the order comparison: after thousands of replays, one connection was never answered."""
+    real, lost = socket.socket.connect, []
+
+    def connect(self, address):
+        if not lost:
+            lost.append(address)  # the first connection gets lost
+        else:
+            return real(self, address)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    started = time.monotonic()
+    replay._new_loop(wait=0.2).close()
+    assert lost and time.monotonic() - started < 3
+    assert socket.getdefaulttimeout() is None

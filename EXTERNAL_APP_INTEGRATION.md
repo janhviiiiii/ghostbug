@@ -123,9 +123,9 @@ Result on the developer's computer (23 requests, recorded with a real server):
 | | |
 |---|---|
 | Crashes in the recorded order | no |
-| Crashing order found | number 518, with `--max-orders 2000` |
+| Crashing order found | number 2 with the default search; number 518 with `--strategy nearest` |
 | Minimal sequence | 4 requests: lend, return, renew, reminders |
 | Reliability | 20 of 20 replays |
 
-With the default limit of 100 orders the crash is **not** found. The number of possible orders grows very fast when many requests overlap. Step 6 of the
-roadmap (guided search) works on exactly this.
+The default search swaps requests that touched the same data first (see `ALGORITHM_EXPLANATION.md`). With `--strategy nearest` and the default limit of
+100 orders the crash is **not** found. This recording was used while the search was developed, so it is an example and not proof.

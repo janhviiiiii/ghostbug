@@ -178,6 +178,28 @@ def _orders(args: argparse.Namespace) -> int:
     return 0 if report.failing else 1
 
 
+def _interleave(args: argparse.Namespace) -> int:
+    from ghostbug.interleave import search_interleavings
+
+    events = _load_session(args)
+    if events is None:
+        return 2
+    requests = requests_from_events(events)
+    expected = expected_failure(requests)
+    if expected is None:
+        print("no failure in this session: nothing to search for")
+        return 2
+    print(f"looking for: {expected.describe()} on {expected.request_name}")
+    with _replayer(args, events) as replayer:
+        try:
+            report = search_interleavings(replayer, requests, expected, max_runs=args.max_runs)
+        except ValueError as exc:
+            print(exc)
+            return 2
+    print(report.summary())
+    return 0 if report.found else 1
+
+
 def _minimize(args: argparse.Namespace) -> int:
     events = _load_session(args)
     if events is None:
@@ -191,6 +213,8 @@ def _minimize(args: argparse.Namespace) -> int:
                 min_hits=args.min_hits,
                 max_orders=args.max_orders,
                 verify_runs=args.verify_runs,
+                strategy=args.strategy,
+                seed=args.seed,
             )
     except ValueError as exc:
         print(exc)
@@ -315,6 +339,13 @@ def _timeout(p: argparse.ArgumentParser) -> None:
                    help=f"longest one replayed request may take (default {DEFAULT_TIMEOUT:g}; 0: no limit)")
 
 
+def _strategy(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--strategy", choices=STRATEGIES, default="guided",
+                   help="which orders to try first. guided: swap requests that touched the same data, mixed with nearest and random (default); "
+                        "flips: swap any pair; nearest: closest to the recording; random: seeded sampling")
+    p.add_argument("--seed", type=int, default=0, help="seed for --strategy random")
+
+
 def _common(p: argparse.ArgumentParser) -> None:
     _timeout(p)
     p.add_argument("--match", choices=MODES, default="strict",
@@ -344,19 +375,18 @@ def main(argv: list[str] | None = None) -> int:
 
     op = sub.add_parser("orders", help="search the possible orders of concurrent requests for the failing one")
     _common(op)
-    op.add_argument("--strategy", choices=STRATEGIES, default="nearest",
-                    help="nearest: closest to the recording first (default); random: seeded sampling")
+    _strategy(op)
     op.add_argument("--max-orders", type=int, default=100, help="most orders to try (default 100)")
     op.add_argument("--runs", type=int, default=1, help="replays per order (default 1)")
     op.add_argument("--all-orders", action="store_true",
                     help="ignore recorded timing and treat every request as concurrent")
-    op.add_argument("--seed", type=int, default=0, help="seed for --strategy random")
     op.set_defaults(func=_orders)
 
     mp = sub.add_parser("minimize", help="shrink the recording to the fewest requests that still fail")
     _common(mp)
     mp.add_argument("--max-orders", type=int, default=100,
                     help="most orders to try if the recorded order does not fail (default 100)")
+    _strategy(mp)
     mp.add_argument("--runs-per-test", type=int, default=1,
                     help="replays per candidate, for flaky bugs (default 1)")
     mp.add_argument("--min-hits", type=int, default=1,
@@ -365,6 +395,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="replays of the minimal sequence to measure reliability (default 20)")
     mp.add_argument("--emit-test", metavar="PATH", help="write a pytest regression test for the minimal sequence")
     mp.set_defaults(func=_minimize)
+
+    ip = sub.add_parser("interleave", help="experiment: search inside requests, at the app's checkpoints")
+    _common(ip)
+    ip.add_argument("--max-runs", type=int, default=200, help="most schedules to try (default 200)")
+    ip.set_defaults(func=_interleave)
 
     cp = sub.add_parser("check", help="try out the apps in ghostbug.toml and explain what prevents a replay")
     cp.add_argument("app", nargs="?", help="only this app")
