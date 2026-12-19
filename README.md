@@ -133,6 +133,11 @@ How it works:
 
 Requests that began after the failing request ended cannot have caused the failure, so they are left out. `--all-orders` ignores the recorded timing and treats every request as concurrent.
 
+### Tried on real bugs
+
+Four reported and fixed bugs of Datasette and Strawberry GraphQL were replayed in their affected and fixed versions. Two were reproduced and shortened with
+`ghostbug minimize`, one only with the experiment below, one not at all. See [REAL_WORLD_CASE_STUDIES.md](REAL_WORLD_CASE_STUDIES.md).
+
 ### Experiment: races inside handlers
 
 Whole requests are replayed one after another, so two handlers that interrupt each other cannot be reproduced that way. For `async` code there is an

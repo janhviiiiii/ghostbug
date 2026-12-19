@@ -1,0 +1,58 @@
+# Each case twice: with the affected and with the fixed version. "python run.py CASE" uses this file.
+# On Linux and macOS write bin/python instead of Scripts/python.exe.
+
+[app.strawberry_defaults-affected]
+factory = "strawberry_defaults:create_app"
+version = "strawberry-graphql 0.330.0"
+python  = ".envs/strawberry_defaults-affected/Scripts/python.exe"
+[app.strawberry_defaults-affected.replay]
+test_environment = "no data at all: everything is in memory"
+
+[app.strawberry_defaults-fixed]
+factory = "strawberry_defaults:create_app"
+version = "strawberry-graphql 0.330.1"
+python  = ".envs/strawberry_defaults-fixed/Scripts/python.exe"
+[app.strawberry_defaults-fixed.replay]
+test_environment = "no data at all: everything is in memory"
+
+[app.datasette_schema-affected]
+factory = "datasette_schema:create_app"
+version = "datasette 0c9c59f"
+python  = ".envs/datasette_schema-affected/Scripts/python.exe"
+[app.datasette_schema-affected.replay]
+test_environment = "a new SQLite file in a temporary folder for every replay"
+
+[app.datasette_schema-fixed]
+factory = "datasette_schema:create_app"
+version = "datasette 7c26c6a"
+python  = ".envs/datasette_schema-fixed/Scripts/python.exe"
+[app.datasette_schema-fixed.replay]
+test_environment = "a new SQLite file in a temporary folder for every replay"
+
+[app.strawberry_extensions-affected]
+factory = "strawberry_extensions:create_app"
+version = "strawberry-graphql 0.298.0"
+python  = ".envs/strawberry_extensions-affected/Scripts/python.exe"
+[app.strawberry_extensions-affected.replay]
+test_environment = "no data at all: everything is in memory"
+
+[app.strawberry_extensions-fixed]
+factory = "strawberry_extensions:create_app"
+version = "strawberry-graphql 0.298.1"
+python  = ".envs/strawberry_extensions-fixed/Scripts/python.exe"
+[app.strawberry_extensions-fixed.replay]
+test_environment = "no data at all: everything is in memory"
+
+[app.datasette_refresh-affected]
+factory = "datasette_refresh:create_app"
+version = "datasette dd5ee8e"
+python  = ".envs/datasette_refresh-affected/Scripts/python.exe"
+[app.datasette_refresh-affected.replay]
+test_environment = "a new SQLite file in a temporary folder for every replay"
+
+[app.datasette_refresh-fixed]
+factory = "datasette_refresh:create_app"
+version = "datasette c00f29a"
+python  = ".envs/datasette_refresh-fixed/Scripts/python.exe"
+[app.datasette_refresh-fixed.replay]
+test_environment = "a new SQLite file in a temporary folder for every replay"

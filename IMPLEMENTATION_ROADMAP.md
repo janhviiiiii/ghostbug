@@ -212,7 +212,15 @@ who continues. This works for `async` code on one event loop. Thread-pool handle
 **Comparison:** arrival order, random, nearest-first and guided, with equal budgets, at least 30 seeds, 2 to 10 overlapping requests, and
 cases with missing or misleading evidence. **The guided search may turn out no better.** That is still a valid result and will be reported.
 
-## Step 7: Historical bugs (Phase 3)
+## Step 7: Historical bugs (Phase 3) — done
+
+**Result:** four real bugs of two projects, in `REAL_WORLD_CASE_STUDIES.md`; the code is in `case_studies/`. Two were found and shortened by whole-request
+replay, one only by the checkpoint experiment, one not at all.
+
+**What changed from the plan:** the cases were chosen without a separate review step, because the request was to do the remaining steps. The candidates that were
+left out are listed with the reasons.
+
+The original plan for this step was:
 
 First comes a candidate table with a real issue link, affected and fixed revisions, and a yes or no on whether whole-request ordering can
 cause the bug. You choose from it before any reproduction work starts.
