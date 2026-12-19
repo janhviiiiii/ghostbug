@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>GhostBug, explained simply</title><style>
-@page{size:A4;margin:13mm 17mm}
-body{font:10.4pt/1.5 "Segoe UI",sans-serif;color:#10282a;margin:0}
-h1{font-size:25pt;margin:0 0 2mm;line-height:1.15}h2{font-size:15pt;margin:5.5mm 0 2mm;color:#1f6f72;break-after:avoid}
+@page{size:A4;margin:11mm 17mm}
+body{font:10pt/1.42 "Segoe UI",sans-serif;color:#10282a;margin:0}
+h1{font-size:25pt;margin:0 0 2mm;line-height:1.15}h2{font-size:15pt;margin:4.5mm 0 1.5mm;color:#1f6f72;break-after:avoid}
 p{margin:0 0 2.5mm}ul,ol{margin:0 0 3mm;padding-left:6mm}li{margin-bottom:1.2mm}
 code{font:9.5pt Consolas,monospace;background:#eaf3f2;padding:0 3px;border-radius:3px}
 table{width:100%;border-collapse:collapse;font-size:10pt;margin:2mm 0 3mm}th{text-align:left;border-bottom:1.5pt solid #1f6f72;padding:1.2mm 2mm}
@@ -28,7 +28,7 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 <table><tr><th>Step</th><th>What happens</th><th>In the race example</th><th>File</th></tr>
 <tr><td><b>1. Capture</b></td><td>Middleware sits in front of the app and writes every request, response and crash to a file.</td><td>45 requests, 133 events</td><td><code>integrations/fastapi.py</code><br><code>recorder.py</code></td></tr>
 <tr><td><b>2. Replay</b></td><td>Starts a fresh copy of the app and sends the same requests in the same order.</td><td>No crash. The bug hides.</td><td><code>replay.py</code></td></tr>
-<tr><td><b>3. Reorder</b></td><td>Finds requests that overlapped in time and tries swapping them, smallest change first.</td><td>2 orders tried, crash found after 1 swap</td><td><code>ordering.py</code></td></tr>
+<tr><td><b>3. Reorder</b></td><td>Finds requests that overlapped in time and tries swapping them, the most promising swap first.</td><td>2 orders tried, crash found after 1 swap</td><td><code>ordering.py</code></td></tr>
 <tr><td><b>4. Shrink</b></td><td>Removes chunks of requests and replays. Still crashes? Those weren't needed.</td><td>45 requests become 4</td><td><code>minimize.py</code></td></tr>
 <tr><td><b>5. Verify</b></td><td>Replays the short version many times to be sure, then writes a pytest test.</td><td>Crashed 20 out of 20</td><td><code>minimize.py</code></td></tr></table>
 <p>If step 2 already crashes, step 3 is skipped.</p>
@@ -49,7 +49,7 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 <tr><td><code>src/ghostbug/dashboard/</code></td><td><code>server.py</code> is the backend the web pages talk to. <code>report.py</code> makes the downloadable report.</td></tr>
 <tr><td><code>dashboard/src/</code></td><td>The React code for the pages.</td></tr>
 <tr><td><code>examples/</code></td><td><code>shop_app.py</code> is the shop and <code>ticket_app.py</code> the cinema, each with two bugs planted on purpose. <code>lab.py</code> runs the Bug Lab and the benchmark cases.</td></tr>
-<tr><td><code>tests/</code></td><td>97 automated tests that check GhostBug itself.</td></tr>
+<tr><td><code>tests/</code></td><td>More than 300 automated tests that check GhostBug itself.</td></tr>
 <tr><td><code>recordings/</code></td><td>Recorded traffic, as <code>.jsonl</code> files. GhostBug itself needs no database.</td></tr>
 <tr><td><code>report/</code></td><td>The Word report, screenshots and videos.</td></tr></table>
 
@@ -69,6 +69,6 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 <div class="q"><b>How do you know it's the same crash?</b>It must be the same request failing with the same type of error.</div>
 <div class="q"><b>Does it fix the bug?</b>No. It finds the exact steps and gives a test. The test fails while the bug exists and passes once I fix it.</div>
 <div class="q"><b>Does it only work on your shop?</b>No. The cinema app shares no code with it and uses a real SQLite database. The algorithms needed no changes.</div>
-<div class="q"><b>Are the bugs real?</b>The crashes are real errors, but I planted the bugs on purpose so I know the right answer. I haven't tried it on a production app yet.</div>
-<div class="q"><b>What can't it do?</b>It only reorders whole requests, not code inside one request. The app must be easy to reset between replays. And if very many requests overlap, it tries only a limited number of orders (100 by default).</div>
+<div class="q"><b>Are the bugs real?</b>The bugs in the two demo apps are planted on purpose, so I know the right answer. I also tried four real old bugs from two open-source projects, Strawberry and Datasette. The normal method found two, the checkpoint experiment found one more, and one was not found. I knew about these bugs beforehand, and I haven't tried it on a production app yet.</div>
+<div class="q"><b>What can't it do?</b>The normal method only reorders whole requests, not code inside one request (there is a separate experiment for that). The app must be easy to reset between replays. And if very many requests overlap, it tries only a limited number of orders (100 by default).</div>
 </body></html>

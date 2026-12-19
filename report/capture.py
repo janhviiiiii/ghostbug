@@ -382,6 +382,15 @@ def v_scanbar(page) -> None:
 
 
 # ---------------------------------------------------------------- phones and tablets
+def videos(pw) -> None:
+    """Every recording in a new browser: one that has been open for long sometimes stops answering."""
+    for name, script in (("01-tour-of-the-pages", v_tour), ("02-bug-lab-to-answer", v_lab_to_answer), ("03-live-monitor-crash", v_live),
+                         ("04-benchmark-run", v_benchmark), ("05-scan-bar", v_scanbar), ("06-second-app-seat-race", v_tickets)):
+        browser = pw.chromium.launch(channel="msedge")
+        video(browser, name, script)
+        browser.close()
+
+
 def mobile(browser) -> None:
     """The same dashboard on a phone (390 x 844) and a tablet (768 x 1024)."""
     phone = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
@@ -449,6 +458,17 @@ def main() -> int:
         finally:
             server.should_exit = True
         return 0
+    if "--videos" in sys.argv:  # only the screen recordings
+        VIDEOS.mkdir(parents=True, exist_ok=True)
+        seed()
+        server = serve()
+        try:
+            with sync_playwright() as pw:
+                videos(pw)
+        finally:
+            server.should_exit = True
+            shutil.rmtree(VIDEOS / "_tmp", ignore_errors=True)
+        return 0
     for d in (SCREENS, VIDEOS, DIAGRAMS):
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
@@ -461,15 +481,12 @@ def main() -> int:
             screenshots(browser)
             scan_bar(browser)
             live_and_benchmark(browser)
-            mobile(browser)
-            if "--no-video" not in sys.argv:
-                video(browser, "01-tour-of-the-pages", v_tour)
-                video(browser, "02-bug-lab-to-answer", v_lab_to_answer)
-                video(browser, "03-live-monitor-crash", v_live)
-                video(browser, "04-benchmark-run", v_benchmark)
-                video(browser, "05-scan-bar", v_scanbar)
-                video(browser, "06-second-app-seat-race", v_tickets)
             browser.close()
+            browser = pw.chromium.launch(channel="msedge")
+            mobile(browser)
+            browser.close()
+            if "--no-video" not in sys.argv:
+                videos(pw)
     finally:
         server.should_exit = True
         shutil.rmtree(VIDEOS / "_tmp", ignore_errors=True)

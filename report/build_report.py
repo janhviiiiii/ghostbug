@@ -10,8 +10,10 @@ the table of contents and the lists of figures and tables.
 
 from __future__ import annotations
 
+import csv
 import json
 import re
+import statistics
 import struct
 import subprocess
 import sys
@@ -483,23 +485,27 @@ def front_matter(R: Report, info: dict) -> None:
         "every request, response and exception of a running FastAPI application into an append-only JSON Lines file. When a "
         "crash is recorded, GhostBug replays the requests in-process against a fresh copy of the application. If the crash "
         "does not come back in the recorded order, it builds a *happens-before* relation from the request timestamps and "
-        "searches the other orders the server could have seen, nearest first. It then applies Zeller's *delta debugging* "
+        "searches the other orders the server could have seen, beginning with swaps of requests that touched the same data. It then applies Zeller's *delta debugging* "
         "(ddmin) algorithm to cut the recording down to a 1-minimal sequence of requests that still crashes, verifies the "
         "result by replaying it many times, and writes a ready-to-run pytest regression test.")
     R.p("A seven-page React dashboard presents the whole pipeline: browsing and uploading recordings, an animated "
         "step-by-step investigation with adjustable settings, saved results and downloadable reports, a Bug Lab where "
         "scenarios with planted bugs can be designed and recorded, a live monitor that streams requests over Server-Sent "
-        "Events, and a benchmark that measures the tool on twelve known cases from two unrelated demonstration applications: a shop that keeps its "
+        "Events, and a small benchmark page with two demonstration applications: a shop that keeps its "
         "data in memory and a cinema booking service that uses an SQLite database.")
     bench = (info.get("benchmark") or {}).get("tiles") or []
     btxt = ""
     if bench:
-        btxt = " On the benchmark, " + "; ".join(tile_text(t) for t in bench[:3]) + "."
+        btxt = " On the small benchmark page, with synthetic cases and added background traffic, " + "; ".join(tile_text(t) for t in bench[:3]) + "."
     if res:
         R.p(f"In the race-condition case study, the crash did not reproduce in the recorded order; GhostBug found the "
             f"failing order after trying {res['ordering']['tries']} orders, reduced {res['request_count']} recorded requests to "
             f"{len(res['minimal'])}, and the result crashed in {res['verification']['reproduced']} of "
             f"{res['verification']['runs']} verification replays.{btxt}")
+    R.p("The tool was also tried on four real bugs that were reported and fixed in two open-source projects, Datasette and Strawberry GraphQL. "
+        "Two were reproduced and shortened by replaying whole requests, one needed an experimental extension, and one could not be reproduced. A "
+        "comparison of search strategies on synthetic cases showed that the guided search is much better than the earlier nearest-first search, "
+        "but not better than random search.")
     R.p("The project is backed by an automated suite of " + str(len(info.get("test_ids", []))) +
         " tests covering capture, replay, ordering search, minimization, the dashboard API, the Bug Lab and the live stream.")
     R.p("**Keywords:** debugging, record and replay, concurrency bugs, happens-before, delta debugging, test-case "
@@ -563,9 +569,9 @@ def ch_introduction(R: Report, info: dict) -> None:
         "Capture every HTTP request, response and exception of a FastAPI application with negligible changes to the "
         "application (one line of middleware) and without losing events when the process crashes.",
         "Replay a recording in-process against a fresh copy of the application and decide whether the *same* failure "
-        "(same request, same exception type) occurs.",
+        "(same request, error, message and place in the code) occurs.",
         "When the recorded order does not crash, search the alternative orders that were possible given the timing of the "
-        "requests, closest to the recorded order first, and identify the pair of requests whose order triggers the bug.",
+        "requests, the most promising first, and identify the pair of requests whose order triggers the bug.",
         "Shrink the failing sequence with delta debugging to a 1-minimal set of requests, and verify the result by "
         "replaying it repeatedly.",
         "Generate a pytest regression test and a human-readable report for each investigation.",
@@ -574,9 +580,9 @@ def ch_introduction(R: Report, info: dict) -> None:
     ])
     R.h2("Scope of the Project")
     R.p("GhostBug targets Python web applications built on ASGI frameworks; the integration shipped with the project is "
-        "for FastAPI, and the replay engine works with any ASGI application. It handles bugs whose outcome is determined by "
+        "for FastAPI. The replay engine speaks ASGI and needs an application that a function can build, start and reset. It handles bugs whose outcome is determined by "
         "the order of HTTP requests and the application state they change. The following are out of scope: bugs caused by "
-        "thread interleavings *inside* a single request, bugs that depend on external systems that cannot be reset between "
+        "requests that interrupt each other *inside* their handlers (Section 5.10 describes an experiment for asynchronous code), bugs that depend on external systems that cannot be reset between "
         "replays (such as a shared production database), and distributed systems made of many services.")
     R.p("Two demonstration applications are included so that every feature can be shown and tested end to end: a "
         "shop that keeps its data in memory, and a cinema ticket booking service that stores it in an SQLite database. Each "
@@ -588,7 +594,7 @@ def ch_introduction(R: Report, info: dict) -> None:
     R.table(["Module", "Name", "Output"], [
         ("1", "Event capture", "`Recorder`, `Event`, ASGI `GhostBugMiddleware`, JSON Lines files"),
         ("2", "Replay", "`Replayer`, failure matching, reproduction rate, `ghostbug replay` CLI"),
-        ("3", "Ordering search", "happens-before relation, nearest-first search, trigger pairs, `ghostbug orders`"),
+        ("3", "Ordering search", "happens-before relation, guided and nearest-first search, trigger pairs, `ghostbug orders`"),
         ("4", "Minimization", "ddmin, `find_minimal` pipeline, verification, regression test generator, `ghostbug minimize`"),
         ("5", "Web dashboard", "FastAPI JSON API and React single-page application"),
         ("6", "Lab and evaluation", "Bug Lab plugin, two demo applications, benchmark, uploads, saved investigations, reports, live monitor"),
@@ -627,6 +633,11 @@ def ch_literature(R: Report, info: dict) -> None:
         "the search stays tractable; its authors observed that most concurrency bugs need very few preemptions. GhostBug "
         "follows the same insight at the request level: it explores orders by increasing distance (the number of adjacent "
         "swaps) from the recorded order, so orders with one or two swaps are tried first.")
+    R.p("Musuvathi and Qadeer [18] describe this bounding in detail. Burckhardt et al. [19] define the *depth* of a concurrency bug as the "
+        "number of ordering conditions it needs, and show that randomized scheduling finds bugs of small depth with a known probability. Their "
+        "guarantee is for threads under their scheduler and is not claimed for GhostBug, but the idea helps to explain a result of Chapter 8: "
+        "random search is a strong baseline. Flanagan and Godefroid [20] use the interactions observed while a program runs to decide which "
+        "other orders are worth exploring.")
     R.h2("Delta Debugging and Test-Case Minimization")
     R.p("Zeller and Hildebrandt [3] introduced *delta debugging* and the *ddmin* algorithm, which reduces a failing input "
         "to a 1-minimal failing input: removing any single remaining element makes the failure disappear. ddmin splits the "
@@ -634,6 +645,13 @@ def ch_literature(R: Report, info: dict) -> None:
         "O(n²) tests in the worst case and far fewer when the failure depends on a few elements, which is the typical case. "
         "GhostBug applies ddmin to the list of requests before the crashing request, keeps the crashing request pinned, "
         "preserves relative order, and caches test outcomes.")
+    R.p("Delta debugging has been combined with record and replay before. Choi and Zeller [21] apply it to the thread schedules of a program, "
+        "and Scott et al. [22] shorten failing event sequences of distributed systems. The second is the closest to this project in its idea.")
+    R.h2("Debugging of Web Applications and Event Races")
+    R.p("Li et al. [23] record the requests of web applications that use a database and replay them to debug concurrency bugs, with the help of "
+        "the database's transactions. NodeRacer [24] finds event races in Node.js applications, guided by a happens-before relation. GhostBug "
+        "differs in its level (whole HTTP requests of Python ASGI applications), in working without help from the database, and in ending with "
+        "a short sequence and a test.")
     R.h2("Empirical Studies of Concurrency Bugs and Flaky Tests")
     R.p("Lu et al. [4] studied 105 real concurrency bugs from four large open-source projects. They found that the "
         "large majority involved at most two threads and that most could be triggered by enforcing an order among a small "
@@ -647,14 +665,16 @@ def ch_literature(R: Report, info: dict) -> None:
         ("HTTP record / playback for tests", "cassette-style recorders", "Only the recorded order", "No", "fixture files"),
         ("System-level record and replay", "rr [5]", "Same execution only", "No", "replayable trace"),
         ("Systematic concurrency testing", "CHESS [7]", "Yes (threads)", "No", "failing schedule"),
+        ("Delta debugging of schedules and events", "Choi and Zeller [21], Scott et al. [22]", "Yes (threads, events)", "Yes", "short schedule"),
+        ("Event races in web applications", "NodeRacer [24], Li et al. [23]", "Yes", "Not the focus", "race report or replay"),
         ("Property-based testing", "QuickCheck-style shrinking", "Generated inputs", "Yes", "shrunk input"),
         ("**GhostBug (this project)**", "—", "Yes (request orders)", "Yes (ddmin)", "minimal steps, report, pytest test"),
     ], "Comparison of related approaches", widths=[1.45, 1.2, 1.2, 0.8, 1.35], size=10)
-    R.h2("Research Gap")
-    R.p("No single, lightweight tool for Python web applications combines (i) capture of real HTTP traffic, (ii) "
-        "deterministic in-process replay, (iii) a search over the request orders allowed by the observed timing, and "
-        "(iv) automatic minimization with verification and test generation. GhostBug fills this gap and adds a dashboard "
-        "that makes each step visible, which is also useful for teaching how these algorithms work.")
+    R.h2("Position of this Project and Research Question")
+    R.p("GhostBug applies known ideas (happens-before, schedule search and delta debugging) to whole HTTP requests in Python ASGI applications. "
+        "It is an applied and empirical project. It does not claim a new family of algorithms, nor to be the first tool of its kind.")
+    R.p("The research question is: **does using evidence about shared data reduce the number of replays needed to find a failing request order, "
+        "compared with the recorded order, random search and nearest-first search?** Section 8.4 answers it.")
 
 
 def ch_srs(R: Report, info: dict) -> None:
@@ -674,8 +694,8 @@ def ch_srs(R: Report, info: dict) -> None:
         ("FR2", "Recordings shall be appended to a JSON Lines file and flushed after each event, so that a crash does not lose earlier events."),
         ("FR3", "The system shall split a recording file into sessions (one per recorder start) and summarise each session."),
         ("FR4", "The system shall replay a list of requests against a fresh application instance and report each step’s status and exception."),
-        ("FR5", "A replay shall be considered to reproduce a failure only when the same request fails with the same exception type."),
-        ("FR6", "If the recorded order does not reproduce the failure, the system shall search valid alternative orders, nearest first, up to a configurable limit, and report the trigger pair."),
+        ("FR5", "A replay shall be considered to reproduce a failure only when the same request fails in the same way. By default that means the same error, message (apart from numbers and ids) and place in the code; two looser rules can be chosen."),
+        ("FR6", "If the recorded order does not reproduce the failure, the system shall search valid alternative orders, the most promising first, up to a configurable limit, and report the trigger pair."),
         ("FR7", "The system shall reduce the failing sequence to a 1-minimal sequence using delta debugging."),
         ("FR8", "The system shall verify the minimal sequence by replaying it a configurable number of times and report the reproduction rate."),
         ("FR9", "The system shall generate a pytest regression test for the minimal sequence."),
@@ -684,15 +704,17 @@ def ch_srs(R: Report, info: dict) -> None:
         ("FR12", "The Bug Lab shall let the user compose a scenario (steps, users, concurrency, background traffic), toggle planted bugs, and record the run."),
         ("FR13", "The Live page shall stream new events from a recording file as they are written and alert on crashes."),
         ("FR14", "The Benchmark page shall run a fixed set of cases and report pass rate, reduction, reliability and timings, with CSV export."),
-        ("FR15", "A command-line interface shall offer replay, orders, minimize and dashboard commands."),
+        ("FR15", "A command-line interface shall offer commands for replay, order search, minimization, benchmarks and the dashboard."),
+        ("FR16", "The system shall replay an application that lives in its own project and Python environment, described in `ghostbug.toml`, and only if a test environment is named."),
+        ("FR17", "The system shall accept checks, so that wrong answers without a crash can be investigated."),
     ], "Functional requirements", widths=[0.6, 5.4])
     R.h2("Non-Functional Requirements")
     R.table(["Category", "Requirement"], [
-        ("Performance", "Recording adds only a JSON write per event; a typical investigation of a 50-request session completes within a few seconds."),
-        ("Reliability", "Investigations are deterministic for deterministic applications; results are cached and saved, and a saved result is reused only if the session fingerprint and bug switches match."),
-        ("Security", "Authorization, cookie and API-key headers are redacted at capture time; file names are validated against a strict pattern to prevent path traversal; uploads are limited to 20 MB."),
+        ("Performance", "Recording costs one JSON write per event and keeps the request body in memory (about 0.18 ms per small request, measured in-process on the development computer); a typical investigation of a 50-request session completes within a few seconds."),
+        ("Reliability", "Investigations are deterministic for deterministic applications; results are cached and saved, and a saved result is shown only if the session and the bug switches match, and is marked when the application’s version has changed."),
+        ("Security", "Known secrets (credentials in headers, and fields such as passwords and tokens in bodies, queries and messages) are removed before anything is written; unknown secrets can be added by name. Requests from other websites are refused; file names are validated against a strict pattern to prevent path traversal; uploads are limited to 20 MB."),
         ("Usability", "Every page explains its purpose in plain language; long operations show progress; all actions are reachable by keyboard; reduced-motion preferences are respected; the layout adapts to phones, tablets and desktops (360 px and wider)."),
-        ("Portability", "Pure Python 3.10+ library with no mandatory dependencies; the dashboard runs on Windows, Linux and macOS in any modern browser."),
+        ("Portability", "Pure Python 3.10+ library with no mandatory dependencies; tested on Windows 11 with Python 3.12; other systems should work but were not tested."),
         ("Maintainability", "Modular package structure, type hints, docstrings, and an automated test suite run with pytest."),
     ], "Non-functional requirements", widths=[1.3, 4.7])
     R.h2("Hardware and Software Requirements")
@@ -710,8 +732,8 @@ def ch_srs(R: Report, info: dict) -> None:
     R.h3("Technical feasibility")
     R.p("The ASGI specification gives a single, well-defined interface between servers and applications, so requests "
         "can be both intercepted (for capture) and generated (for replay) without a network or a real server. All "
-        "algorithms used (breadth-first search, ddmin) are well understood and run in polynomial time for the sizes "
-        "involved. The project is therefore technically feasible with standard Python tooling.")
+        "algorithms used (breadth-first search, ddmin) are well understood. The number of orders can grow "
+        "factorially, so that search is limited by a budget; ddmin needs at most a quadratic number of replays. The project is therefore technically feasible with standard Python tooling.")
     R.h3("Economic feasibility")
     R.p("Only free and open-source software is used: Python, FastAPI, Uvicorn, React, Vite and pytest. No paid "
         "services or special hardware are required.")
@@ -857,8 +879,9 @@ def ch_implementation(R: Report, info: dict) -> None:
     steps = asyncio.run(self._run(app, requests, expected, stop_on_failure))
     return ReplayResult(steps=steps, expected=expected,
                         events=recorder.events() if recorder else [])''', "Listing 5.2: Replayer.replay (replay.py)")
-    R.p("A replay *reproduces* the failure only if the step for the same request name fails with the same exception "
-        "type (or a 5xx status when no exception was recorded). This prevents a different crash from being mistaken for "
+    R.p("A replay *reproduces* the failure only if the same request fails in the same way. The *strict* rule compares the type of the "
+        "exception, its message (numbers and ids are ignored) and the functions of the application in the traceback; *flexible* leaves out the "
+        "message and *legacy* compares only the type. This reduces, but does not remove, the risk that a different crash is mistaken for "
         "the original one. `reproduce` repeats a replay *n* times and reports the rate, which measures flakiness.")
 
     R.h2("Module 3: Ordering Search")
@@ -874,7 +897,7 @@ def ch_implementation(R: Report, info: dict) -> None:
     return preds''', "Listing 5.3: The happens-before relation (ordering.py)")
     R.p("`nearest_orders` enumerates valid orders breadth-first, starting from the recorded order and swapping adjacent "
         "concurrent requests. Orders therefore come out by increasing number of swaps from the recording, which matches "
-        "the observation that real races need only a small change of order. The search replays each order (optionally "
+        "the idea that the real order was probably similar to the recorded one. The search replays each order (optionally "
         "several times for flaky bugs) up to `max_orders`. It records every trial, and from the passing and failing trials "
         "it derives the *trigger pairs*: pairs of requests whose relative order decides whether the crash happens.")
     R.code('''def nearest_orders(preds):
@@ -890,6 +913,18 @@ def ch_implementation(R: Report, info: dict) -> None:
             nxt = order[:k] + (b, a) + order[k + 2:]
             if nxt not in seen:
                 seen.add(nxt); queue.append(nxt)''', "Listing 5.4: Nearest-first enumeration of valid orders")
+    R.h3("Guided search")
+    R.p("Nearest-first search needs one step for every request that lies between two others. In the library application of Section 8.3 it found the "
+        "crash only as order number 518. The default is therefore the *guided* search. `evidence.py` collects what each request touched: custom "
+        "events, ids in answers, and values in paths and bodies. Two overlapping requests score high if they touched the same thing, one of them "
+        "changed it, few others touched it, and it is connected with the request that crashed. Three searches then take turns:")
+    R.steps([
+        "the next order of the nearest-first search,",
+        "the next order made by swapping the pairs with the highest score,",
+        "a random possible order.",
+    ])
+    R.p("Evidence can be wrong, so it decides only what is tried *first*. Every third try comes from the nearest-first search, so an order that "
+        "this search reaches as number *k* is tried as number 3*k* at the latest, and no order is ever left out.")
     R.p("To keep the search small, only requests that are relevant to the failure (those up to the failing request) "
         "take part, and replays stop as soon as the expected failure appears.")
 
@@ -918,9 +953,10 @@ while len(current) >= 2:
         "ddmin on the prefix, with each test replaying `subset + [pinned]` `runs_per_test` times and counting it as failing "
         "after `min_hits` crashes; finally verify the minimal sequence `verify_runs` times. It returns a `Reproduction` with "
         "the ordering report, statistics and verification.")
-    R.p("`regression_test_source` turns the minimal sequence into a self-contained pytest file. The test replays the "
-        "requests and asserts that the crash does **not** occur, so it fails while the bug is present and passes once it is "
-        "fixed (Appendix D shows a generated test).")
+    R.p("`regression_test_source` turns the minimal sequence into a pytest file that uses GhostBug to replay it. The test checks three things: "
+        "the steps before still work, the recorded failure does not occur, and the last request is answered without a server error. So it fails "
+        "while the bug is present and also when the application is broken in another way (Appendix D shows a generated test). GhostBug cannot know "
+        "the right answer of the fixed application; the test leaves a place for the developer to add it.")
 
     R.h2("Module 5: Dashboard Server")
     R.p("`create_dashboard_app` builds the FastAPI application. Important implementation details:")
@@ -928,7 +964,7 @@ while len(current) >= 2:
         "**Parse cache.** Parsed recordings are cached by file modification time and size, so refreshing the Sessions page does not re-read large files.",
         "**Replay lock.** A module-level lock serialises investigations, because a replay resets global application state.",
         "**Result cache and salt.** Results are cached by file, session, session fingerprint, settings and a *salt* supplied by plugins (the Bug Lab passes its bug switches), so switching a bug off gives a fresh result.",
-        "**Saved investigations.** Each result is written to `.ghostbug/<file>.<n>.json` together with the settings, time taken and a fingerprint of the session (a hash of its length and first and last events). A saved result is shown only if the fingerprint still matches, so appending to a file never shows a stale answer.",
+        "**Saved investigations.** Each result is written to `.ghostbug/<file>.<n>.json` together with the settings, time taken and a fingerprint of the session (a hash of its length and first and last events). A saved result is shown only if the fingerprint still matches, so a result is not shown for a session that has grown since. The version of the application is saved too.",
         "**Reports.** `report.py` renders a saved result as Markdown (summary, settings, crash, ordering, ddmin statistics, numbered steps to reproduce and the regression test) and converts it to a standalone HTML page.",
         "**Live stream.** `/api/live/{file}` is a Server-Sent Events endpoint. It polls the file every 0.2 s for appended bytes, emits a compact JSON message per new event, signals new sessions when the sequence number restarts, and sends keep-alive comments.",
         "**Settings validation.** Pydantic models bound each setting (for example `max_orders` 1–2000) and reject `min_hits` greater than `runs_per_test`.",
@@ -985,11 +1021,26 @@ async def confirm(user: str):
         "in-process client with a recorder attached. It mixes in seeded background traffic from other users, runs "
         "steps marked “same time as previous” in parallel threads, and also offers a background *live demo* that writes "
         "to `live.jsonl` (shop) or `tickets-live.jsonl` (cinema) slowly enough to watch.")
+    R.h2("Applications in Other Projects and Privacy")
+    R.p("`ghostbug.toml` describes an application that has its own folder and Python environment. GhostBug starts it in a child process, runs its "
+        "startup and shutdown code, gives it test credentials and sends the requests. Ids that the server makes are translated, so that a later "
+        "request refers to the object made in this replay. Because a replay really repeats the recorded writes, nothing is replayed until the "
+        "file says which test environment is used, and the process does not see the variables of the developer's shell. It is not a security sandbox.")
+    R.p("Secrets are removed while recording, by name and by form (for example bearer tokens), in headers, queries, bodies and messages. Recording "
+        "files have a size limit. The dashboard accepts requests only from its own pages, and asks for a token when it can be reached from other computers.")
+    R.h2("Experiment: Races Inside Request Handlers")
+    R.p("Whole requests are replayed one after another, so two handlers that interrupt each other cannot be reproduced that way. For asynchronous "
+        "code an experiment exists: the application marks a place with `await checkpoint(...)`, which does nothing in normal operation. `ghostbug "
+        "interleave` lets only one request run at a time and decides at every checkpoint which one goes on, with the fewest deviations from the "
+        "plain order first. It works only at marked places and not for threads or databases.")
     R.h2("Command-Line Interface")
     R.table(["Command", "What it does"], [
         ("ghostbug replay FILE --app M:F --runs N -v", "Replay a session N times and print the reproduction rate"),
         ("ghostbug orders FILE --app M:F --max-orders K", "Search request orders and print failing orders and trigger pairs"),
         ("ghostbug minimize FILE --app M:F --emit-test test_x.py", "Run the whole pipeline and write the regression test"),
+        ("ghostbug check", "Try out the applications in ghostbug.toml and explain what prevents a replay"),
+        ("ghostbug interleave FILE --app M:F", "Experiment: search inside requests, at the application’s checkpoints"),
+        ("ghostbug bench benchmarks.cases --out FILE.csv", "Run cases whose right answer is known in advance"),
         ("ghostbug dashboard --dir recordings --app M:F --lab examples.lab", "Start the dashboard with analysis and the Bug Lab"),
         ('ghostbug dashboard … --app-for "tickets*.jsonl" M:F', "Also replay recordings with matching names against another application"),
     ], "CLI commands", widths=[3.0, 3.0], size=10)
@@ -1048,12 +1099,14 @@ def ch_pages(R: Report, info: dict) -> None:
     R.figure(S("08-investigate-crash.png"), "Crash summary of the session")
     R.h3("Progress card and investigation settings")
     R.p("The sticky card on the right shows the current stage as a ring, with a terminal-style log underneath "
-        "(`$ replay ✓ no crash (bug hides)` …). The **Settings** panel exposes the four parameters of `find_minimal`:")
+        "(`$ replay ✓ no crash (bug hides)` …). The **Settings** panel exposes the parameters of the search:")
     R.table(["Setting", "Default", "Effect"], [
         ("Verification replays", "20", "How many times the minimal sequence is replayed to measure reliability"),
         ("Max orders to try", "100", "Upper bound on the ordering search"),
         ("Replays per candidate", "1", "Replays per order / ddmin test; raise for flaky bugs"),
         ("Crashes needed", "1", "How many of those replays must crash to count as failing (≤ replays per candidate)"),
+        ("Same bug means", "strict", "How exactly a crash must match the recorded one: strict, flexible or legacy"),
+        ("Order search", "guided", "Which orders are tried first: guided, nearest or random"),
     ], "Investigation settings", widths=[1.7, 0.8, 3.5], size=10)
     R.p("After a run, the card shows *Saved* with the time, the settings used and a *Run again* button. Opening the "
         "session later loads the saved result (`GET …/analysis`) instead of recomputing it.")
@@ -1113,7 +1166,7 @@ def ch_pages(R: Report, info: dict) -> None:
     R.figure(S("31-live-crash-alert.png"), "A crash alert on the Live page")
 
     R.h2("Benchmark Page")
-    R.p("**Purpose.** Evaluates GhostBug objectively. Each of twelve cases, eight from the shop and four from the cinema, records a known scenario buried in background "
+    R.p("**Purpose.** A small controlled benchmark to watch: eight synthetic scenarios in twelve configurations, some run twice with different traffic. Each records a known scenario buried in background "
         "traffic and runs the full pipeline on it. A case passes when GhostBug finds a minimal sequence that crashes in every "
         "verification replay, or, for the healthy cases, when nothing crashes. The traffic multiplier (×0.5, ×1, ×2) scales the "
         "background noise. Results can be exported as CSV, and `?run=1` in the URL starts the run immediately.")
@@ -1189,6 +1242,13 @@ def ch_testing(R: Report, info: dict) -> None:
         "tests/test_dashboard.py": "API: listing, session detail, analysis, error cases, serving the web page",
         "tests/test_lab.py": "Bug Lab presets, scenarios, concurrency, bug switches, uploads and deletion",
         "tests/test_tickets.py": "the cinema application: SQLite storage, both bugs and fixes, hidden race found and shrunk, one dashboard for two applications",
+        "tests/test_repairs.py": "damaged recordings, cancelled requests, time limits, changed applications",
+        "tests/test_failure.py": "when two failures count as the same bug; checks for wrong answers",
+        "tests/test_privacy.py": "removal of secrets, size limits, protection of the dashboard",
+        "tests/test_external.py": "applications in other projects: ghostbug.toml, child process, ids, credentials",
+        "tests/test_generated.py": "generated tests fail with the bug and when the application is broken in other ways",
+        "tests/test_guided.py": "evidence, guided search and its safety rule, checkpoint experiment",
+        "tests/test_bench.py": "the benchmark judges right and wrong results correctly",
         "tests/test_investigations.py": "settings, saved results across restarts, fingerprints, reports, live SSE stream",
     }
     R.h2("Automated Test Suite")
@@ -1229,7 +1289,7 @@ def ch_testing(R: Report, info: dict) -> None:
     R.table(["ID", "Test case", "Automated test", "Expected result", "Status"],
             [(f"TC{i:02}", a, b, c, status) for i, (a, b, c) in enumerate(cases, 1)],
             "Representative test cases", widths=[0.5, 1.3, 2.1, 1.6, 0.5], size=9)
-    R.h2("Benchmark Evaluation")
+    R.h2("Benchmark Page Results")
     b = info.get("benchmark") or {}
     if b.get("rows"):
         head = [h for h in b["head"]]
@@ -1244,11 +1304,50 @@ def ch_testing(R: Report, info: dict) -> None:
         tiles = b.get("tiles") or []
         if tiles:
             R.p("Summary: " + "; ".join(tile_text(t) for t in tiles) + ".")
-    R.p("Every case passed, in both applications. The four *ghost* cases (two in the shop, two in the cinema) are the important ones: their crash does not happen when the recording "
-        "is replayed in order, so a plain replay tool would report “cannot reproduce”. GhostBug found the failing order "
-        "after trying two orders and then reduced the noise around it. The quantity bug reduces to a single request "
+    R.p("The four *ghost* cases (two scenarios, each with two amounts of traffic) are the important ones: their crash does not happen when the "
+        "recording is replayed in order. In each of them **only two orders were possible**, so finding the right one at the second try says "
+        "nothing about harder searches; Section 8.4 does. The reduction depends on how much unrelated traffic was added and includes the "
+        "requests after the crash, which are dropped at once; the length of the minimal sequence says more. The quantity bug reduces to a single request "
         "because setting the quantity of an item that is not in the cart crashes regardless of what came before. This "
-        "shows that ddmin finds the true minimum rather than the steps the user happened to take.")
+        "shows that the result can be shorter than the steps the user took. ddmin promises only that no *single* request can be left "
+        "out, not that no shorter sequence exists.")
+    benchmark_section(R)
+
+
+def csv_rows(path: Path) -> list[dict]:
+    with path.open(encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def middle(rows: list[dict], key: str) -> str:
+    values = [float(r[key]) for r in rows if r[key] != ""]
+    return f"{statistics.median(values):g}" if values else "–"
+
+
+def benchmark_section(R: Report) -> None:
+    """Tables straight from BENCHMARK_RESULTS.csv."""
+    rows = csv_rows(ROOT / "BENCHMARK_RESULTS.csv")
+    R.h2("Benchmark with Known Answers")
+    R.p("The command `ghostbug bench` is stricter than the page. For every case the requests that are really needed were written down before the "
+        "benchmark was first run. (The library and the real bugs had been investigated earlier, so there the answer was already known.) A run is *as expected* only if GhostBug ends with exactly these requests, or finds nothing where there is no bug. A seed "
+        "decides the traffic around the bug. Fixed applications and healthy traffic check for false alarms. Made-up, independent and historical "
+        "cases are reported apart and never averaged together. The raw rows are in `BENCHMARK_RESULTS.csv`.")
+    titles = {"synthetic": "Synthetic cases: planted bugs in demonstration applications",
+              "independent": "Independent application (library-app), with a bug made on purpose",
+              "historical": "Real bugs of published projects in the benchmark"}
+    for kind, title in titles.items():
+        part = [r for r in rows if r["kind"] == kind]
+        table = []
+        for case, search in dict.fromkeys((r["case"], r["strategy"]) for r in part):
+            these = [r for r in part if (r["case"], r["strategy"]) == (case, search)]
+            good = sum(int(r["as_expected"]) for r in these)
+            table.append((case.replace("_", " "), these[0]["expect"], search, f"{good} of {len(these)}", middle(these, "order_number"),
+                          middle(these, "requests"), middle(these, "minimal"), middle(these, "reliability")))
+        if table:
+            R.table(["Case", "Expected", "Search", "As expected", "Order no.", "Recorded", "Minimal", "Reliability"], table, title, size=8.5)
+    R.p("The numbers are medians. *Order no.* is the number of the first order that failed (1: the recorded one). *Out of reach* marks real bugs "
+        "that the order of whole requests cannot cause; there, finding nothing is the expected, honest answer. All 30 runs of the library "
+        "application use one recording and differ only in the random part of the search, so nearest-first gives the same result each time.")
 
 
 def ch_results(R: Report, info: dict) -> None:
@@ -1310,25 +1409,72 @@ def ch_results(R: Report, info: dict) -> None:
         R.figure(SCREENS / "43-tickets-answer.png", "GhostBug’s answer for the cinema application")
         R.p("The two applications differ in domain, storage and type of failure (an assertion in Python code and a database "
             "constraint). The analysis engine treated both the same way and needed no changes.")
+    R.h2("A Separate Application: the Library")
+    R.p("The library application is a project of its own, with its own Python environment, start-up code, login key and ids made by the server. "
+        "It contains one bug made on purpose: a renewal that waits for a slow service does not notice that the book was returned meanwhile. "
+        "The recording has 23 requests of four members. The minimal sequence has four: lend, return, renew, open the reminders. The "
+        "nearest-first search found the failing order only as number 518, beyond the default limit of 100; the guided search finds it as "
+        "number 2. This recording was used while the guided search was developed, so it is an example and not evidence.")
+    R.h2("Which Order First? A Comparison")
+    rows = csv_rows(ROOT / "benchmarks" / "search_comparison.csv")
+    budget = int(rows[0]["budget"])
+    R.p(f"The research question of Section 2.9 was tested with {len(rows):,} searches: 2 to 10 overlapping requests, four kinds of bug, 30 seeds, "
+        f"at most {budget} tries, and three qualities of evidence: good, none and misleading. Every order was really replayed. The seeds of a "
+        "pilot run, which led to a change of the search, were not used again.")
+    table = []
+    for search in ("arrival", "nearest", "flips", "guided", "random"):
+        cells = []
+        for clues in ("good", "none", "misleading"):
+            these = [r for r in rows if r["strategy"] == search and r["clues"] == clues]
+            tries = [int(r["orders_tried"]) if r["found"] == "1" else budget for r in these]
+            cells.append(f"{sum(r['found'] == '1' for r in these) / len(these):.0%} / {statistics.mean(tries):.1f}")
+        table.append(({"arrival": "recorded order only", "flips": "swaps by evidence only"}.get(search, search), *cells))
+    R.table(["Search", "Good evidence", "No evidence", "Misleading evidence"], table,
+            "Searches that found the bug / mean number of tries (a failed search counts as the whole budget)", widths=[1.8, 1.4, 1.4, 1.4])
+    R.p("Two results stand out. The guided search is far better than nearest-first, even with missing or misleading evidence. But **random "
+        "search is at least as good as the guided one, and usually slightly better**. Evidence helps the guided search a little, not enough to "
+        "beat chance. The answer to the research question is therefore: compared with nearest-first, yes; compared with random search, no, not "
+        "on these cases. Only two to five requests matter in them, so a random order is often right. Bugs that need a long exact order might "
+        "give another result and were not tested.")
+    R.p("The guided search is still the default because it keeps a promise that random search cannot give: no order is left out, and wrong "
+        "evidence costs at most a factor of three compared with nearest-first.")
+    R.h2("Real Bugs of Published Projects")
+    R.p("Four bugs that had been reported and fixed in open-source projects were run in the affected and in the fixed version. No code of these "
+        "projects was changed.")
+    R.table(["Project and report", "Bug", "Versions", "Result"], [
+        ("Strawberry GraphQL, pull request 4660", "A default list is shared between requests", "0.330.0 / 0.330.1", "Found: 9 to 2 requests"),
+        ("Datasette, issue 2356", "The links of a new table are sometimes forgotten", "0c9c59f / 7c26c6a",
+         "Found: 17 to 3 or 4 requests; 19 of 200 replays fail, 0 of 200 when fixed"),
+        ("Strawberry GraphQL, pull request 4256", "One object serves two requests at once", "0.298.0 / 0.298.1",
+         "Not found by whole requests; found by the checkpoint experiment"),
+        ("Datasette, issue 1231", "Internal tables are made twice", "dd5ee8e / c00f29a", "Not found"),
+    ], "Real bugs that were tried", widths=[1.6, 1.8, 1.1, 1.5], size=10)
+    R.p("The test that GhostBug generated for the first bug fails on the affected version and passes on the fixed one. The second bug had been "
+        "seen by its developers as a test that fails now and then; it depends on chance, so each candidate had to be replayed 20 times or more.")
+    R.p("The bugs were known beforehand and the requests were chosen so that they can occur. GhostBug reproduced and shortened them, it did not "
+        "discover them. Four chosen cases are no sample and give no success rate. The last two show the limit of the method: handlers that "
+        "interrupt each other cannot be reproduced by ordering whole requests.")
     R.h2("Achievement of Objectives")
     R.table(["Objective", "Outcome"], [
         ("Capture with minimal intrusion", "One `add_middleware` line; events flushed per line; secrets redacted"),
         ("Deterministic replay", "In-process ASGI replay against a fresh app; same-failure matching"),
-        ("Order-dependent bugs", "Happens-before + nearest-first search found the hidden race in all four ghost cases, across two applications"),
-        ("Minimization", "Mean reduction above 90% on the benchmark; results are 1-minimal"),
-        ("Reliability measure", "Every minimal sequence crashed in 20/20 verification replays"),
+        ("Order-dependent bugs", "Happens-before and guided search found the hidden races of both demonstration applications and of the library application"),
+        ("Minimization", "Results are 1-minimal: no single request can be left out"),
+        ("Reliability measure", "Reproduction rate from repeated replays; 100% for bugs that depend only on order, less for unstable ones"),
         ("Actionable output", "Plain-language steps, Markdown/HTML report, pytest regression test"),
         ("Explainable dashboard", "Seven pages with animated stages, live monitor, Bug Lab and benchmark"),
     ], "Objectives and outcomes", widths=[2.2, 3.8])
     R.h2("Limitations")
     R.bullets([
-        "Only the order of whole requests is explored; races between threads inside one request are not.",
-        "Both demonstration applications were written for this project and their bugs were planted, so that the right "
-        "answer is known. GhostBug has not yet been evaluated on bugs from production systems.",
+        "Only the order of whole requests is explored. Races inside handlers need the checkpoint experiment, which covers only marked places in asynchronous code.",
+        "Nearly all cases are synthetic and were written by the author of the tool. Only four real bugs were tried, chosen because they run on the development computer.",
+        "An order allowed by happens-before was possible given the timing. That does not prove that the server used it.",
+        "Only known secrets are removed from recordings; a secret under an unusual name must be added to the settings.",
+        "All measurements come from one Windows computer.",
         "Replays need a way to create a fresh application and reset its state; applications that depend on external "
         "databases need a test database or stubs.",
         "The number of valid orders grows quickly with the number of concurrent requests; the search is bounded by "
-        "`max_orders` and relies on most real races needing few swaps.",
+        "`max_orders` and may miss a bug.",
         "Truly random failures (for example, ones that depend on random numbers that are not recorded) can only be "
         "handled statistically through *replays per candidate* and *crashes needed*.",
     ])
@@ -1339,22 +1485,23 @@ def ch_conclusion(R: Report, info: dict) -> None:
     R.h2("Conclusion")
     R.p("GhostBug shows that a hard-to-reproduce crash in a web application can be turned into a short, reliable, "
         "executable reproduction automatically. Recording at the level of HTTP requests keeps the data small and readable. "
-        "The happens-before relation limits the search to orders that could really have happened. Exploring those orders "
-        "nearest first finds typical races after very few replays, and delta debugging removes the noise. Verification "
-        "gives the developer an honest measure of reliability, and the generated regression test keeps the bug from "
-        "returning.")
+        "The happens-before relation limits the search to orders that could really have happened. Delta debugging removes the "
+        "noise, verification measures how reliable the result is, and the generated test fails if the same bug comes back.")
+    R.p("The comparison gave a mixed answer to the research question: evidence about shared data makes the search much better than trying the "
+        "nearest orders first, but not better than random search on the cases tested. On four real bugs the method worked for two, needed an "
+        "extension for a third and failed for the fourth. These results mark where the approach is useful: bugs decided by the order of whole requests.")
     R.p("The dashboard makes each of these steps visible and interactive. With the Bug Lab, the live monitor and the "
         "benchmark, the project works as a practical tool, as a teaching aid for debugging algorithms, and as a "
         "measurable evaluation of its own claims.")
     R.h2("Future Scope")
     R.bullets([
-        "**Evaluation on real bugs:** apply GhostBug to reported concurrency bugs in open-source FastAPI applications.",
+        "**More real bugs:** a larger set of reported bugs, chosen by a fixed rule, so that a success rate means something.",
+        "**Harder comparison:** cases that need a long exact order, where random search should become weaker.",
         "**More frameworks:** integrations for Django (ASGI) and Flask (WSGI).",
         "**State snapshots:** record database changes alongside requests to replay applications that use a real database.",
-        "**Smarter search:** prioritise swaps between requests that touch the same resource (same user or path), and use random sampling for very large sessions.",
-        "**Intra-request concurrency:** control the scheduling of `await` points inside requests to find finer-grained races.",
+        "**Races inside handlers:** checkpoints in common libraries, so that applications need no marks, and generated tests for them.",
         "**CI integration:** a GitHub Action that minimizes crashes found in staging and opens a pull request with the regression test.",
-        "**Production use:** sampling, size limits and rotation for recordings, and export to observability tools.",
+        "**Production use:** sampling of requests and export to observability tools.",
     ])
 
 
@@ -1378,6 +1525,15 @@ def references(R: Report) -> None:
         "JSON Lines format. https://jsonlines.org/",
         "WHATWG HTML Living Standard, “Server-sent events”. https://html.spec.whatwg.org/multipage/server-sent-events.html",
         "Playwright for Python documentation. https://playwright.dev/python/",
+        "M. Musuvathi and S. Qadeer, “Iterative context bounding for systematic testing of multithreaded programs”, in *Proc. PLDI*, 2007, pp. 446–455.",
+        "S. Burckhardt, P. Kothari, M. Musuvathi and S. Nagarakatte, “A randomized scheduler with probabilistic guarantees of finding bugs”, in *Proc. ASPLOS*, 2010, pp. 167–178.",
+        "C. Flanagan and P. Godefroid, “Dynamic partial-order reduction for model checking software”, in *Proc. POPL*, 2005.",
+        "J.-D. Choi and A. Zeller, “Isolating failure-inducing thread schedules”, in *Proc. ISSTA*, 2002.",
+        "C. Scott et al., “Minimizing faulty executions of distributed systems”, in *Proc. USENIX NSDI*, 2016.",
+        "Q. Li et al., “Transactions make debugging easy”, in *Proc. CIDR*, 2023.",
+        "A. T. Endo and A. Møller, “NodeRacer: event race detection for Node.js applications”, in *Proc. IEEE ICST*, 2020.",
+        "Datasette, issues 1231 and 2356. https://github.com/simonw/datasette/issues",
+        "Strawberry GraphQL, pull requests 4256 and 4660. https://github.com/strawberry-graphql/strawberry/pulls",
     ]
     for i, ref in enumerate(refs, 1):
         par = R.doc.add_paragraph()
@@ -1434,6 +1590,7 @@ ghostbug dashboard --dir recordings --app myapp:create_app --reset myapp:reset''
         ("05-scan-bar.webm", "Close-up of the scan bar as the page scrolls to the crash and back to the top."),
         ("06-second-app-seat-race.webm", "The cinema application: recording the race for one seat in the Bug Lab and investigating it."),
     ]
+    vids = [v for v in vids if (VIDEOS / v[0]).exists()]  # list only what was recorded
     rows = []
     for name, what in vids:
         f = VIDEOS / name
@@ -1462,9 +1619,15 @@ ghostbug dashboard --dir recordings --app myapp:create_app --reset myapp:reset''
 │   ├── recorder.py            Recorder, load_events, split_sessions, record_event
 │   ├── integrations/fastapi.py   ASGI capture middleware
 │   ├── replay.py              RecordedRequest, Failure, Replayer
-│   ├── ordering.py            happens-before, order search, trigger pairs
-│   ├── minimize.py            ddmin, find_minimal, regression test generator
-│   ├── cli.py                 ghostbug replay | orders | minimize | dashboard
+│   ├── failure.py             when two failures count as the same bug
+│   ├── privacy.py             removal of secrets while recording
+│   ├── config.py, process.py, worker.py, rewrite.py   applications in other projects
+│   ├── ordering.py, evidence.py   happens-before, order search, trigger pairs
+│   ├── interleave.py          experiment: races inside handlers
+│   ├── testing.py             what generated tests use
+│   ├── bench.py               ghostbug bench
+│   ├── minimize.py            ddmin and find_minimal
+│   ├── cli.py                 ghostbug replay | orders | minimize | interleave | check | bench | dashboard
 │   └── dashboard/
 │       ├── server.py          JSON API, saved investigations, live SSE
 │       ├── report.py          Markdown / HTML reports
@@ -1475,6 +1638,9 @@ ghostbug dashboard --dir recordings --app myapp:create_app --reset myapp:reset''
 │   ├── ticket_app.py          demo cinema (SQLite) with planted bugs
 │   ├── lab.py                 Bug Lab plugin, presets, benchmark, live demo
 │   ├── busy_client.py, race_client.py, ticket_client.py, demo.py
+├── benchmarks/                comparison of searches, cases with known answers
+├── case_studies/              four real bugs of published projects
+├── audit/                     experiments that check the tool’s claims
 ├── tests/                     pytest suite
 ├── report/                    capture.py, diagrams.html, build_report.py, media/
 ├── run-demo.bat               one-click demo

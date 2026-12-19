@@ -11,7 +11,7 @@ code { background: #eef5f4; padding: 1px 5px; border-radius: 4px; font: 13px Con
 pre { background: #0c1d1f; color: #cdeee9; padding: 16px; border-radius: 8px; overflow: auto; font: 12.5px/1.5 Consolas, monospace; }
 </style></head><body>
 <h1>GhostBug investigation: lab.jsonl, session 1</h1>
-<p>Investigated 2026-12-18 10:42:37.</p>
+<p>Investigated 2026-12-19 20:39:23.</p>
 <h2>Summary</h2>
 <table>
 <tr><th>Events recorded</th><td>133</td></tr>
@@ -22,16 +22,17 @@ pre { background: #0c1d1f; color: #cdeee9; padding: 16px; border-radius: 8px; ov
 <tr><th>Minimal reproduction</th><td>4 of 45 requests (91.1% removed)</td></tr>
 <tr><th>Reliability</th><td>crashed in 20 of 20 replays</td></tr>
 </table>
-<p>Settings: verification runs 20, max orders 100, runs per test 1, min hits 1.</p>
+<p>Settings: verification runs 20, max orders 100, runs per test 1, min hits 1, same bug means: strict matching.</p>
 <h2>The crash</h2>
 <p>Request #35 returned HTTP 500: <strong>AssertionError</strong>: negative total -240 for ravi</p>
+<p>After shrinking, the same bug says: negative total -250 for ravi</p>
 <h2>Ordering</h2>
-<p>Replaying in the recorded order did not crash. 2 possible orders were tried; the crash appears after 1 swap(s).</p>
+<p>Replaying in the recorded order did not crash. 2 possible orders were tried (the first crash came at order 2); the crash appears after 1 swap(s).</p>
 <ul>
 <li>Trigger pair: #28 <code>/cart/ravi/coupon</code> before #27 <code>/cart/ravi/remove</code></li>
 </ul>
 <h2>Minimization (delta debugging)</h2>
-<p>35 → 4 requests in 34 replays (29 cache hits, 0.51 s).</p>
+<p>35 → 4 requests in 34 replays (29 cache hits, 0.96 s).</p>
 <h2>Steps to reproduce</h2>
 <ol>
 <li>POST /cart/ravi/add <code>{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}</code></li>
@@ -44,41 +45,48 @@ pre { background: #0c1d1f; color: #cdeee9; padding: 16px; border-radius: 8px; ov
 &quot;&quot;&quot;Regression test written by GhostBug from lab.jsonl.
 
 Minimal reproduction: 4 of 45 recorded requests.
-Fails while the bug is present; passes once it is fixed.
+Fails while the bug is present and when the app is broken in another way; passes once the bug is fixed.
 &quot;&quot;&quot;
 
-from ghostbug.cli import import_target
-from ghostbug.replay import Failure, RecordedRequest, Replayer
+import pytest
 
-REQUESTS = [
-    RecordedRequest(
-        seq=43, trace_id=&#x27;98773a6465464519&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/add&#x27;,
-        query=&#x27;&#x27;, headers={&#x27;content-type&#x27;: &#x27;application/json&#x27;}, body=b&#x27;{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}&#x27;,
-    ),
-    RecordedRequest(
-        seq=80, trace_id=&#x27;7c106302187f4458&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/coupon&#x27;,
-        query=&#x27;&#x27;, headers={&#x27;content-type&#x27;: &#x27;application/json&#x27;}, body=b&#x27;{&quot;code&quot;:&quot;SAVE50&quot;}&#x27;,
-    ),
-    RecordedRequest(
-        seq=79, trace_id=&#x27;64f92b6eadfc481e&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/remove&#x27;,
-        query=&#x27;&#x27;, headers={&#x27;content-type&#x27;: &#x27;application/json&#x27;}, body=b&#x27;{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}&#x27;,
-    ),
-    RecordedRequest(
-        seq=102, trace_id=&#x27;1d7ae44710b647cb&#x27;, method=&#x27;POST&#x27;, path=&#x27;/cart/ravi/checkout&#x27;,
-        query=&#x27;&#x27;, headers={}, body=b&#x27;&#x27;,
-    ),
+from ghostbug.testing import Failure, Replayer, Step, check_fixed, import_target
+
+APP = &#x27;examples.shop_app:replay_app&#x27;
+RESET = &#x27;examples.shop_app:carts.clear&#x27;
+
+# ok: the status codes that count as &quot;this step worked&quot;.
+STEPS = [
+    Step(&#x27;POST&#x27;, &#x27;/cart/ravi/add&#x27;,
+         headers={&#x27;host&#x27;: &#x27;testserver&#x27;, &#x27;content-type&#x27;: &#x27;application/json&#x27;},
+         body=b&#x27;{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}&#x27;,
+         ok=(200,)),
+    Step(&#x27;POST&#x27;, &#x27;/cart/ravi/coupon&#x27;,
+         headers={&#x27;host&#x27;: &#x27;testserver&#x27;, &#x27;content-type&#x27;: &#x27;application/json&#x27;},
+         body=b&#x27;{&quot;code&quot;:&quot;SAVE50&quot;}&#x27;,
+         ok=(200,)),
+    Step(&#x27;POST&#x27;, &#x27;/cart/ravi/remove&#x27;,
+         headers={&#x27;host&#x27;: &#x27;testserver&#x27;, &#x27;content-type&#x27;: &#x27;application/json&#x27;},
+         body=b&#x27;{&quot;item&quot;:&quot;bag&quot;,&quot;qty&quot;:1}&#x27;,
+         ok=(200,)),
+    Step(&#x27;POST&#x27;, &#x27;/cart/ravi/checkout&#x27;,
+         headers={&#x27;host&#x27;: &#x27;testserver&#x27;}),  # this one failed
 ]
 
-EXPECTED = Failure(&#x27;POST /cart/ravi/checkout&#x27;, &#x27;AssertionError&#x27;, 500)
+BUG = Failure(&#x27;POST /cart/ravi/checkout&#x27;, &#x27;AssertionError&#x27;, 500, message=&#x27;negative total -240 for ravi&#x27;)
 
 
-def test_no_assertionerror_on_post_cart_ravi_checkout():
-    replayer = Replayer(import_target(&#x27;examples.shop_app:replay_app&#x27;), reset=import_target(&#x27;examples.shop_app:carts.clear&#x27;))
-    result = replayer.replay(REQUESTS, EXPECTED)
-    step = result.steps[-1]
-    assert not result.reproduced, (
-        f&quot;{EXPECTED.request_name} still fails: {step.exception_type}: {step.exception_message}&quot;
-    )
+@pytest.fixture
+def replayer():
+    yield Replayer(import_target(APP), reset=import_target(RESET))
+    import_target(RESET)()  # clean up; add your own lines here if needed
+
+
+def test_no_assertionerror_on_post_cart_ravi_checkout(replayer):
+    answer = check_fixed(replayer, STEPS, BUG)
+    # Better still: say here what the fixed app must answer, for example
+    # assert answer.status == 200 and answer.json()[&quot;total&quot;] == 350
+    assert answer.status &lt; 500
 </pre>
 <p style="color:#6b8380;font-size:12px;margin-top:40px">Generated by GhostBug.</p>
 </body></html>

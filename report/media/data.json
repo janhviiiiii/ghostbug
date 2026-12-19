@@ -1,5 +1,5 @@
 {
-  "regression_test": "\"\"\"Regression test written by GhostBug from lab.jsonl.\n\nMinimal reproduction: 4 of 45 recorded requests.\nFails while the bug is present; passes once it is fixed.\n\"\"\"\n\nfrom ghostbug.cli import import_target\nfrom ghostbug.replay import Failure, RecordedRequest, Replayer\n\nREQUESTS = [\n    RecordedRequest(\n        seq=43, trace_id='98773a6465464519', method='POST', path='/cart/ravi/add',\n        query='', headers={'content-type': 'application/json'}, body=b'{\"item\":\"bag\",\"qty\":1}',\n    ),\n    RecordedRequest(\n        seq=80, trace_id='7c106302187f4458', method='POST', path='/cart/ravi/coupon',\n        query='', headers={'content-type': 'application/json'}, body=b'{\"code\":\"SAVE50\"}',\n    ),\n    RecordedRequest(\n        seq=79, trace_id='64f92b6eadfc481e', method='POST', path='/cart/ravi/remove',\n        query='', headers={'content-type': 'application/json'}, body=b'{\"item\":\"bag\",\"qty\":1}',\n    ),\n    RecordedRequest(\n        seq=102, trace_id='1d7ae44710b647cb', method='POST', path='/cart/ravi/checkout',\n        query='', headers={}, body=b'',\n    ),\n]\n\nEXPECTED = Failure('POST /cart/ravi/checkout', 'AssertionError', 500)\n\n\ndef test_no_assertionerror_on_post_cart_ravi_checkout():\n    replayer = Replayer(import_target('examples.shop_app:replay_app'), reset=import_target('examples.shop_app:carts.clear'))\n    result = replayer.replay(REQUESTS, EXPECTED)\n    step = result.steps[-1]\n    assert not result.reproduced, (\n        f\"{EXPECTED.request_name} still fails: {step.exception_type}: {step.exception_message}\"\n    )\n",
+  "regression_test": "\"\"\"Regression test written by GhostBug from lab.jsonl.\n\nMinimal reproduction: 4 of 45 recorded requests.\nFails while the bug is present and when the app is broken in another way; passes once the bug is fixed.\n\"\"\"\n\nimport pytest\n\nfrom ghostbug.testing import Failure, Replayer, Step, check_fixed, import_target\n\nAPP = 'examples.shop_app:replay_app'\nRESET = 'examples.shop_app:carts.clear'\n\n# ok: the status codes that count as \"this step worked\".\nSTEPS = [\n    Step('POST', '/cart/ravi/add',\n         headers={'host': 'testserver', 'content-type': 'application/json'},\n         body=b'{\"item\":\"bag\",\"qty\":1}',\n         ok=(200,)),\n    Step('POST', '/cart/ravi/coupon',\n         headers={'host': 'testserver', 'content-type': 'application/json'},\n         body=b'{\"code\":\"SAVE50\"}',\n         ok=(200,)),\n    Step('POST', '/cart/ravi/remove',\n         headers={'host': 'testserver', 'content-type': 'application/json'},\n         body=b'{\"item\":\"bag\",\"qty\":1}',\n         ok=(200,)),\n    Step('POST', '/cart/ravi/checkout',\n         headers={'host': 'testserver'}),  # this one failed\n]\n\nBUG = Failure('POST /cart/ravi/checkout', 'AssertionError', 500, message='negative total -240 for ravi')\n\n\n@pytest.fixture\ndef replayer():\n    yield Replayer(import_target(APP), reset=import_target(RESET))\n    import_target(RESET)()  # clean up; add your own lines here if needed\n\n\ndef test_no_assertionerror_on_post_cart_ravi_checkout(replayer):\n    answer = check_fixed(replayer, STEPS, BUG)\n    # Better still: say here what the fixed app must answer, for example\n    # assert answer.status == 200 and answer.json()[\"total\"] == 350\n    assert answer.status < 500\n",
   "benchmark": {
     "head": [
       "CASE",
@@ -25,7 +25,7 @@
         "46",
         "83.3%",
         "20/20",
-        "1.5 s",
+        "2.4 s",
         "\u2713 Pass session 6 \u2192"
       ],
       [
@@ -38,7 +38,7 @@
         "78",
         "97.4%",
         "20/20",
-        "3.8 s",
+        "6.0 s",
         "\u2713 Pass session 7 \u2192"
       ],
       [
@@ -51,7 +51,7 @@
         "34",
         "91.1%",
         "20/20",
-        "5.9 s",
+        "7.6 s",
         "\u2713 Pass session 8 \u2192"
       ],
       [
@@ -64,7 +64,7 @@
         "66",
         "96.2%",
         "20/20",
-        "11.5 s",
+        "13.3 s",
         "\u2713 Pass session 9 \u2192"
       ],
       [
@@ -77,7 +77,7 @@
         "2",
         "98.1%",
         "20/20",
-        "1.1 s",
+        "1.8 s",
         "\u2713 Pass session 10 \u2192"
       ],
       [
@@ -90,7 +90,7 @@
         "2",
         "99.6%",
         "20/20",
-        "3.8 s",
+        "3.2 s",
         "\u2713 Pass session 11 \u2192"
       ],
       [
@@ -103,7 +103,7 @@
         "75",
         "96.3%",
         "20/20",
-        "3.4 s",
+        "2.4 s",
         "\u2713 Pass session 12 \u2192"
       ],
       [
@@ -116,7 +116,7 @@
         "\u2013",
         "\u2013",
         "\u2013",
-        "0.7 s",
+        "0.2 s",
         "\u2713 Pass session 13 \u2192"
       ],
       [
@@ -129,7 +129,7 @@
         "43",
         "90.9%",
         "20/20",
-        "6.1 s",
+        "5.3 s",
         "\u2713 Pass session 3 \u2192"
       ],
       [
@@ -142,7 +142,7 @@
         "49",
         "96.2%",
         "20/20",
-        "14.4 s",
+        "13.1 s",
         "\u2713 Pass session 4 \u2192"
       ],
       [
@@ -155,7 +155,7 @@
         "93",
         "97.4%",
         "20/20",
-        "6.3 s",
+        "3.2 s",
         "\u2713 Pass session 5 \u2192"
       ],
       [
@@ -168,7 +168,7 @@
         "\u2013",
         "\u2013",
         "\u2013",
-        "1.4 s",
+        "0.4 s",
         "\u2713 Pass session 6 \u2192"
       ]
     ],

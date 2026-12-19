@@ -56,7 +56,7 @@ export default function Investigation({ session, analysis, running, runError, se
             <p>
               {session.concurrent.length} pair{session.concurrent.length === 1 ? "" : "s"} of requests ran at the same
               time, so the server could have handled them in either order. GhostBug only tries orders that were
-              really possible, closest to the recording first.
+              really possible, the most promising first.
             </p>
             {a && shown > 2 && !a.ordering && <Result>Not needed: the recorded order already crashes.</Result>}
             {a?.ordering && shown > 2 && (
