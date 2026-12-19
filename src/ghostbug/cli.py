@@ -21,10 +21,11 @@ from typing import Any
 
 from ghostbug.config import DEFAULT_FILE, AppConfig, ConfigError, load_config, read_secret
 from ghostbug.failure import MODES, expected_failure, near_misses
-from ghostbug.minimize import NotReproducible, find_minimal, regression_test_source
+from ghostbug.minimize import NotReproducible, find_minimal
 from ghostbug.ordering import STRATEGIES, search_orders
 from ghostbug.process import ProcessReplayer
 from ghostbug.recorder import read_events, recorded_app, split_sessions
+from ghostbug.testing import regression_test_source
 from ghostbug.replay import DEFAULT_TIMEOUT, ReplayError, Replayer, requests_from_events
 
 
@@ -103,7 +104,6 @@ def _replayer(args: argparse.Namespace, events: list) -> Replayer:
         return Replayer(import_target(args.app), reset=reset, match=args.match, credentials=given,
                         timeout=DEFAULT_TIMEOUT if args.timeout is None else args.timeout or None)
     app = _configured_app(args, events)
-    args.app, args.reset = app.factory, app.reset  # for the generated test
     app = replace(app, credentials={**app.credentials, **_credentials(args)},
                   timeout=app.timeout if args.timeout is None else args.timeout or None)
     print(f"app: {app.name} {app.current_version() or ''}".rstrip() + f", test environment: {app.test_environment}")
@@ -203,11 +203,19 @@ def _minimize(args: argparse.Namespace) -> int:
         path = Path(args.emit_test)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            regression_test_source(repro, args.app, args.reset, source=Path(args.recording).name),
+            regression_test_source(repro, source=Path(args.recording).name, **_test_settings(replayer, args)),
             encoding="utf-8",
         )
         print(f"regression test written to {path}")
+        if isinstance(replayer, ProcessReplayer):
+            print(f"run it with the app's own Python, from {replayer.app.path}")
     return 0
+
+
+def _test_settings(replayer: Replayer, args: argparse.Namespace) -> dict[str, Any]:
+    if isinstance(replayer, ProcessReplayer):
+        return replayer.app.for_test()
+    return {"app_target": args.app, "reset_target": args.reset, "credentials": _credentials(args)}
 
 
 def _check(args: argparse.Namespace) -> int:

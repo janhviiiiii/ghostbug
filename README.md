@@ -255,6 +255,18 @@ How it works:
 - For flaky bugs, `--runs-per-test N --min-hits K` counts a subset as failing when K of N replays fail.
 - `--emit-test PATH` writes a pytest test that replays the minimal sequence. It fails while the bug is present and passes once it is fixed.
 
+### The regression test
+
+`--emit-test PATH` writes a pytest file, and the dashboard shows the same one. It passes only if **all** of this is true:
+
+1. Every set-up request gives the same status code as before. Otherwise the app never reached the state in which the bug shows.
+2. The recorded failure is gone.
+3. The last request gets a real answer: no other crash, no refused login, no missing endpoint.
+4. If the bug was found by a check, that check still runs.
+
+When it fails, it says which of these went wrong. Credentials are written as names of environment variables (`env:TEST_TOKEN`), and a missing variable makes
+the test fail instead of passing. One thing only you know: what the fixed app should answer. There is a place for that line at the end of the test.
+
 ## Dashboard
 
 `ghostbug dashboard` serves a web page over a folder of recordings (default `recordings/`, port 8001).

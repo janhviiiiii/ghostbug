@@ -157,7 +157,21 @@ paths and bodies; anything else is documented as unsupported.
 
 **Demonstration:** a small app in its own repository, without any import of `examples`.
 
-## Step 5: Regression tests (Phase 8)
+## Step 5: Regression tests (Phase 8) — done
+
+**Result:** A2 and A3 are fixed by `src/ghostbug/testing.py`. In P02 the generated test passes only for `fixed`, and the custom-header test in P03
+fails while the bug is present. The tests are in `tests/test_generated.py`. In the separate library app a generated test failed with the bug and
+passed after a one-line fix.
+
+**Decision:** a set-up request must give the same status code as before. Sometimes the fix itself changes that code (a forbidden action now answers
+409). The test then fails and says which line to edit. A false alarm that explains itself is better than a test that passes silently.
+
+**What is still open:**
+
+- GhostBug cannot know the right answer of the fixed app. The test leaves a place for one line about it.
+- Tests written before this step keep working, with their old weakness. Generate them again.
+
+The original plan for this step was:
 
 The generated test will check three things in order: the set-up requests gave acceptable answers, the original failure did not happen, and
 the last request gave an expected answer (set by the user, or "not a 5xx"). Headers are kept, credentials become environment variables, and

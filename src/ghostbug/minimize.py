@@ -23,7 +23,6 @@ Two things make it cheaper here than the textbook version:
 
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Sequence, TypeVar
@@ -34,6 +33,7 @@ from ghostbug.ordering import OrderingReport, search_orders
 from ghostbug.replay import (
     RecordedRequest,
     Replayer,
+    ReplayResult,
     ReproductionReport,
     requests_from_events,
 )
@@ -134,6 +134,7 @@ class Reproduction:
     seconds: float = 0.0
     verification: ReproductionReport | None = None
     match: str = "strict"
+    final: ReplayResult | None = None  # one replay of the minimal sequence that failed as it should
 
     @property
     def reduction(self) -> float:
@@ -143,10 +144,7 @@ class Reproduction:
     @property
     def crash(self) -> Failure | None:
         """The failure the minimal sequence ends in. Its numbers may differ from the recorded ones."""
-        for r in self.verification.results if self.verification else []:
-            if r.reproduced:
-                return r.steps[r.reproduced_at].failure()
-        return None
+        return self.final.steps[self.final.reproduced_at].failure() if self.final else None
 
     def summary(self) -> str:
         e = self.expected
@@ -287,7 +285,9 @@ def find_minimal(
     seconds = time.perf_counter() - started
 
     verification = replayer.reproduce(minimal, expected, runs=verify_runs) if verify_runs else None
+    tries = verification.results if verification else [replayer.replay(minimal, expected)]
     return Reproduction(
+        final=next((r for r in tries if r.reproduced), None),
         expected=expected,
         event_count=len(events),
         original=original,
@@ -300,60 +300,3 @@ def find_minimal(
         verification=verification,
         match=replayer.match,
     )
-
-
-# ---------------------------------------------------------------- regression test
-
-
-def regression_test_source(
-    repro: Reproduction,
-    app_target: str,
-    reset_target: str | None = None,
-    source: str = "a recording",
-) -> str:
-    """Python source of a pytest test that replays the minimal sequence.
-
-    The test fails while the bug is present and passes once it is fixed,
-    so it can be committed with the fix to stop the bug coming back.
-    """
-    e = repro.expected
-    reqs = []
-    for r in repro.minimal:
-        headers = {k: v for k, v in r.headers.items() if k == "content-type"}
-        reqs.append(
-            "    RecordedRequest(\n"
-            f"        seq={r.seq}, trace_id={r.trace_id!r}, method={r.method!r}, path={r.path!r},\n"
-            f"        query={r.query!r}, headers={headers!r}, body={r.body!r},\n"
-            "    ),"
-        )
-    reset = f"import_target({reset_target!r})" if reset_target else "None"
-    check = f", check={e.check!r}" if e.check else ""
-    return f'''"""Regression test written by GhostBug from {source}.
-
-Minimal reproduction: {len(repro.minimal)} of {len(repro.original)} recorded requests.
-Fails while the bug is present; passes once it is fixed.
-"""
-
-from ghostbug.cli import import_target
-from ghostbug.replay import Failure, RecordedRequest, Replayer
-
-REQUESTS = [
-{chr(10).join(reqs)}
-]
-
-EXPECTED = Failure({e.request_name!r}, {e.exception_type!r}, {e.status!r}{check})
-
-
-def test_{_slug(e)}():
-    replayer = Replayer(import_target({app_target!r}), reset={reset}, match="legacy")
-    result = replayer.replay(REQUESTS, EXPECTED)
-    step = result.steps[-1]
-    assert not result.reproduced, (
-        f"{{EXPECTED.request_name}} still fails: {{step.failure().describe()}}"
-    )
-'''
-
-
-def _slug(e: Failure) -> str:
-    words = [w for w in e.request_name.lower().replace("/", " ").split() if w.isidentifier()]
-    return "_".join(["no", re.sub(r"\W", "", e.exception_type or e.check or "server_error").lower(), "on", *words])[:80]

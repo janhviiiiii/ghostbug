@@ -158,27 +158,33 @@ class GhostBugMiddleware:
                     if answer_size["bytes"] > self.max_checked_bytes:
                         self._warn_once("size", "GhostBug: the answer to %s is over %s bytes and was not checked. "
                                         "Raise max_checked_bytes to check it.", name, self.max_checked_bytes)
-                    elif failed := self._failed_check(Answer(scope["method"], scope["path"], code, b"".join(pieces))):
-                        failed = failed[0], redaction.text(failed[1])
-                        report["failed_check"] = failed
-                        answer["failed_check"] = {"name": failed[0], "message": failed[1]}
+                    else:
+                        given = Answer(scope["method"], scope["path"], code, b"".join(pieces))
+                        failed, report["checks"] = self._run_checks(given)
+                        if failed:
+                            failed = failed[0], redaction.text(failed[1])
+                            report["failed_check"] = failed
+                            answer["failed_check"] = {"name": failed[0], "message": failed[1]}
                 self.recorder.record(EventKind.RESPONSE, name, answer)
         finally:
             privacy.current.reset(redaction_token)
             _current_recorder.reset(recorder_token)
             _current_trace.reset(token)
 
-    def _failed_check(self, answer: Answer) -> tuple[str, str] | None:
+    def _run_checks(self, answer: Answer) -> tuple[tuple[str, str] | None, list[str]]:
+        """The first check that rejects the answer, with its reason, and the names of those that ran."""
+        ran = []
         for check in self.checks:
             name = getattr(check, "__name__", type(check).__name__)
             try:
                 wrong = check(answer)
+                ran.append(name)
                 if wrong:
-                    return name, str(wrong)
+                    return (name, str(wrong)), ran
             except Exception as exc:  # a faulty check must not break the app
                 self._warn_once(name, "GhostBug: the check %s itself crashed on %s %s (%r), so that answer was not "
                                 "checked.", name, answer.method, answer.path, exc)
-        return None
+        return None, ran
 
     def _warn_once(self, key: str, *message: Any) -> None:
         if key not in self._warned:

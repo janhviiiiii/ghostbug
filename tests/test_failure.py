@@ -13,7 +13,7 @@ from ghostbug.cli import main
 from ghostbug.dashboard.server import create_dashboard_app
 from ghostbug.failure import Failure, app_frames, clean_message
 from ghostbug.integrations.fastapi import GhostBugMiddleware
-from ghostbug.minimize import NotReproducible, find_minimal, regression_test_source
+from ghostbug.minimize import NotReproducible, find_minimal
 from ghostbug.replay import Replayer, expected_failure, requests_from_events
 
 
@@ -332,15 +332,6 @@ def test_wrong_answer_is_minimized():
     assert [x.path for x in r.minimal] == ["/refund", "/refund", "/total"]
     assert (r.expected.label, r.expected.status) == ("check not_negative", 200)
     assert r.crash.message == "negative total -20"
-
-
-def test_generated_test_for_a_wrong_answer():
-    r = find_minimal(Replayer(refunds), record(refunds, REFUNDS), verify_runs=0)
-    space = {}
-    exec(regression_test_source(r, f"{__name__}:refunds"), space)
-    test = next(v for k, v in space.items() if k.startswith("test_"))
-    with pytest.raises(AssertionError, match="GET /total still fails: check not_negative"):
-        test()
 
 
 def test_replay_app_without_the_check_is_explained():

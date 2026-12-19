@@ -11,11 +11,12 @@ from ghostbug.minimize import (
     NotReproducible,
     ddmin,
     find_minimal,
-    regression_test_source,
 )
 from ghostbug.replay import Replayer
 
 # ---------------------------------------------------------------- ddmin
+from ghostbug.testing import regression_test_source
+from tests.test_generated import run
 
 
 def test_ddmin_finds_the_two_culprits():
@@ -133,19 +134,15 @@ def test_not_reproducible_when_the_app_is_fixed(monkeypatch, replayer):
 # ---------------------------------------------------------------- regression test
 
 
-def test_emitted_regression_test_fails_until_fixed(monkeypatch, replayer):
+def test_emitted_regression_test_fails_until_fixed(monkeypatch, replayer, tmp_path):
     repro = find_minimal(replayer, record_busy(monkeypatch, race=False), verify_runs=0)
     source = regression_test_source(
         repro, "examples.shop_app:replay_app", "examples.shop_app:carts.clear", "shop.jsonl"
     )
-    namespace: dict = {}
-    exec(compile(source, "test_generated.py", "exec"), namespace)
-    test = namespace["test_no_assertionerror_on_post_cart_ravi_checkout"]
-
-    with pytest.raises(AssertionError, match="still fails: AssertionError: negative total"):
-        test()
+    assert "def test_no_assertionerror_on_post_cart_ravi_checkout(" in source
+    assert "the recorded bug is back: POST /cart/ravi/checkout fails with AssertionError: negative total" in run(source, tmp_path)
     monkeypatch.setitem(shop_app.COUPONS, "SAVE50", 0.0)
-    test()  # passes once the bug is gone
+    assert run(source, tmp_path) == ""  # passes once the bug is gone
 
 
 def test_cli_minimize(monkeypatch, tmp_path, capsys):

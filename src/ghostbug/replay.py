@@ -95,6 +95,7 @@ class StepResult:
     exception_message: str | None = None
     traceback: str | None = None
     failed_check: tuple[str, str] | None = None  # name and message
+    checks: tuple[str, ...] = ()  # the checks that looked at the answer
 
     @property
     def failed(self) -> bool:
@@ -298,6 +299,7 @@ async def _send_request(app: ASGIApp, req: RecordedRequest, state: dict[str, Any
     result.status = status if status is not None else 500
     result.body = b"".join(chunks)
     result.failed_check = report.get("failed_check")
+    result.checks = tuple(report.get("checks", ()))
     if "exception" in report:
         # What the middleware saw is what a recording holds: cleaned of secrets, and also there
         # when a layer around the middleware answered in place of the exception.

@@ -46,11 +46,12 @@ from fastapi.staticfiles import StaticFiles
 from ghostbug.config import AppConfig, ConfigError
 from ghostbug.events import Event, EventKind
 from ghostbug.failure import Failure, expected_failure, failing_index
-from ghostbug.minimize import NotReproducible, Reproduction, find_minimal, regression_test_source
+from ghostbug.minimize import NotReproducible, Reproduction, find_minimal
 from ghostbug.ordering import concurrent_pairs, happens_before
 from ghostbug.process import ProcessReplayer
 from ghostbug.recorder import parse_event, read_events, recorded_app, split_sessions
 from ghostbug.replay import DEFAULT_TIMEOUT, RecordedRequest, ReplayError, Replayer, requests_from_events
+from ghostbug.testing import regression_test_source
 from ghostbug.dashboard.guard import Guard
 from ghostbug.dashboard.report import report_html, report_markdown
 
@@ -455,7 +456,8 @@ def create_dashboard_app(
                 raise HTTPException(422, f"could not reproduce: {exc}") from exc
             except ReplayError as exc:
                 raise HTTPException(422, f"replay stopped: {exc}") from exc
-        source = regression_test_source(repro, target.target or "your.module:create_app", target.reset_target, name)
+        source = regression_test_source(repro, source=name, **(target.config.for_test() if target.config else {
+            "app_target": target.target or "your.module:create_app", "reset_target": target.reset_target}))
         result = analysis_json(repro, requests_from_events(events), source)
         record = {"analyzed_at": time.time(), "seconds": round(time.perf_counter() - started, 3),
                   "settings": cfg, "salt": salt, "app_version": version, "result": result}

@@ -72,6 +72,11 @@ class AppConfig:
     def current_version(self) -> str | None:
         return app_version(self.version, self.path)
 
+    def for_test(self) -> dict[str, Any]:
+        """What a generated regression test needs to build this app (see ghostbug.testing)."""
+        return {"app_target": self.factory, "reset_target": self.reset, "environment": self.environment,
+                "credentials": self.credentials, "test_environment": self.test_environment}
+
     def require_test_environment(self) -> None:
         if not self.test_environment.strip():
             raise ConfigError(

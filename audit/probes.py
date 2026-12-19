@@ -34,8 +34,9 @@ from fastapi.testclient import TestClient
 from ghostbug import Recorder, load_events, record_event, split_sessions
 from ghostbug.events import EventKind
 from ghostbug.integrations.fastapi import GhostBugMiddleware
-from ghostbug.minimize import NotReproducible, find_minimal, regression_test_source
+from ghostbug.minimize import NotReproducible, find_minimal
 from ghostbug.ordering import concurrent_pairs, happens_before, nearest_orders, search_orders
+from ghostbug.testing import regression_test_source
 from ghostbug.replay import Failure, RecordedRequest, Replayer, expected_failure, requests_from_events
 
 PROBES = {}
@@ -62,18 +63,16 @@ def record(app_factory, calls, lifespan=False):
     return rec.events()
 
 
-def load_generated_test(source):
-    ns = {}
-    exec(compile(source, "generated.py", "exec"), ns)
-    return next(v for k, v in ns.items() if k.startswith("test_"))
-
-
-def outcome(test):
-    try:
-        test()
-        return "PASSES"
-    except AssertionError as exc:
-        return f"FAILS ({str(exc)[:70]})"
+def outcome(source):
+    """Run a generated test with pytest."""
+    import contextlib
+    import io
+    import pytest
+    with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
+        Path(d, "test_generated.py").write_text(source, encoding="utf-8")
+        code = pytest.main([d, "-q", "--import-mode=importlib", "-p", "no:cacheprovider", "-p", "no:warnings"])
+    reason = next((x[2:].strip() for x in out.getvalue().splitlines() if x.startswith("E ")), "")
+    return "PASSES" if code == 0 else f"FAILS ({reason.removeprefix('AssertionError: ')[:110]})"
 
 
 def minimal_or_error(app, events, **kw):
@@ -143,7 +142,7 @@ def p02():
     events = record(breakable_app, [("POST", "/add", {}), ("POST", "/total", {})])
     repro = find_minimal(Replayer(breakable_app), events, verify_runs=0)
     sys.modules["audit_probe_app"] = sys.modules[__name__]
-    test = load_generated_test(regression_test_source(repro, "audit_probe_app:breakable_app"))
+    test = regression_test_source(repro, "audit_probe_app:breakable_app")
     for mode in ("bug", "fixed", "add is broken", "different crash", "endpoint deleted"):
         BROKEN["mode"] = mode
         print(f"  {mode:17}: test {outcome(test)}")
@@ -177,7 +176,7 @@ def p03():
     print("  login required, recorded 500 ->", minimal_or_error(auth_app, ev))
     ev = record(auth_app, [("GET", "/tenant", {"headers": {"X-Tenant": "acme"}})])
     r = find_minimal(Replayer(auth_app), ev, verify_runs=0)
-    test = load_generated_test(regression_test_source(r, "audit_probe_app:auth_app"))
+    test = regression_test_source(r, "audit_probe_app:auth_app")
     print("  custom header: replay reproduces:", [x.name for x in r.minimal],
           "| generated test on the still-buggy app", outcome(test))
 

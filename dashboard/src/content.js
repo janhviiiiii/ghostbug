@@ -128,6 +128,7 @@ export const CODE_MAP = [
   ["Library", "src/ghostbug/config.py", "Reads ghostbug.toml, which describes apps from other projects."],
   ["Library", "src/ghostbug/process.py + worker.py", "Replays such an app in its own process, with its own Python."],
   ["Library", "src/ghostbug/rewrite.py", "Translates ids made by the server and fills in test credentials."],
+  ["Library", "src/ghostbug/testing.py", "Writes the regression test, and the checks that it runs."],
   ["Library", "src/ghostbug/privacy.py", "Finds and removes secrets before anything is written."],
   ["Library", "src/ghostbug/replay.py", "Replayer: drives a fresh app in-process over ASGI; reproduction rate."],
   ["Library", "src/ghostbug/failure.py", "Decides whether two failures are the same bug; checks for wrong answers."],
