@@ -1,0 +1,164 @@
+# GhostBug implementation roadmap
+
+This is a proposal, not a decision. Finding codes such as A1 refer to `PROJECT_AUDIT.md`. Phase numbers are the ones from the original
+plan; only the **order** changes.
+
+## Proposed order
+
+| Step | Phase | Why here | Size |
+|---|---|---|---|
+| 1 | **1B Repairs** (new, small) | GhostBug must not damage recordings or break the app it watches | Small |
+| 2 | **6 Failure identity** | Every later result depends on "is this the same bug?" | Medium |
+| 3 | **7 Privacy and security** | Must exist before recording apps we did not write | Medium |
+| 4 | **2 External apps** | Needs steps 1 to 3; everything after it needs this | Large |
+| 5 | **8 Regression tests** | Needs failure identity and the new app configuration | Medium |
+| 6 | **4 and 5 Concurrency and search** | The research contribution; needs a reliable oracle | Large |
+| 7 | **3 Historical bugs** | Needs external apps; search for candidates can start earlier | Large, uncertain |
+| 8 | **9 Benchmarking** | Measures everything above; its runner is started in step 6 | Medium |
+| 9 | **10 Report** | Written from final results | Medium |
+
+**The main change from the original plan** is moving Phase 6 forward. If GhostBug can mistake one bug for another, success rates from Phases
+3, 5 and 9 would have to be measured again.
+
+If time runs short, steps 1 to 6 plus a smaller step 8 still make a complete project. Step 7 carries the most risk.
+
+## Rules for every step
+
+1. You see the plan for the step and approve it before code is written.
+2. The existing 97 tests keep passing. If a test must change because it checked a fault, that is explained.
+3. The matching probe from `audit/probes.py` becomes an automated test.
+4. Old recordings must still open.
+5. One commit per step. Failures and unsuccessful attempts are written down.
+
+---
+
+## Step 1: Repairs (Phase 1B)
+
+**In simple words:** a CCTV camera must not break the shop or scribble over its own tape.
+
+- `record_event` and the middleware never raise into the app. They count lost events and warn once (B7).
+- During replay, recorders made by the app write to memory, never to the file (B1).
+- A broken line is skipped and reported, and one bad file no longer breaks the Sessions page (B6).
+- A cancelled request gets its own status and is not treated as a crash (A5).
+- The fingerprint covers the whole session (A4, first half).
+- `min_hits` is used the same way in search and shrinking (A7), and the order number at which the crash was found is reported (A6).
+- Replay gets a time limit (B11). A cut body stops the replay with a clear message (B8).
+
+**Done when:** probes P06, P10, P11, P13, P14, P15 and P20 show the corrected behaviour as tests.
+
+## Step 2: Failure identity (Phase 6)
+
+**In simple words:** today GhostBug recognises a bug by its street. It should check the face too.
+
+A new `failure.py` becomes the only place that answers "is this the same failure?". It can compare the endpoint, exception class, cleaned
+message, the app's own stack frames, the status and custom checks.
+
+- **Strict:** endpoint, exception, cleaned message and the app's stack location must match.
+- **Flexible:** the message may differ, but the location must match.
+- **Legacy:** today's rule, kept for comparison.
+
+Cleaning replaces values such as ids, dates and memory addresses with markers. If cleaning makes two messages equal, GhostBug still
+compares stack frames so that unrelated bugs are not merged. Custom checks also allow wrong answers with status 200 to be investigated.
+
+**Done when:** P01 shrinks to the recorded bug, and tests show that two errors of the same type on one endpoint are told apart.
+
+## Step 3: Privacy and security (Phase 7)
+
+- Redaction happens **before** writing, for headers, query values and JSON fields at any depth, with extra names in the settings.
+- Error messages are cleaned too. This cannot catch every secret, and the documentation will say so.
+- Each recording lists which fields were redacted, never their values.
+- Size limits, rotation and a retention period. Uploads are limited while they arrive.
+- The dashboard checks `Host` and `Origin`, and refuses a public address unless a token is set.
+
+**Trade-off:** a redacted password cannot be replayed. Step 4 supplies test credentials instead.
+
+**Done when:** P17 finds none of its synthetic secrets and P24 is refused.
+
+## Step 4: External applications (Phase 2)
+
+Each app describes itself in a file. Draft:
+
+```toml
+[app.library]
+factory  = "library.main:create_app"
+reset    = "library.testing:reset_db"
+version  = "git"                       # stored in every recording
+python   = ".venv/Scripts/python.exe"  # the app's own environment
+
+[app.library.replay]
+environment     = { DATABASE_URL = "sqlite:///:memory:" }
+headers         = { Authorization = "env:LIBRARY_TEST_TOKEN" }
+timeout_seconds = 10
+```
+
+**Main design choice: replay in a child process.** The app runs in its own Python environment, GhostBug can stop it if it hangs, and edited code
+is loaded fresh. It is slower to start, so one worker handles many replays. In-process replay stays for simple apps and as the baseline.
+A child process is isolation, **not a security sandbox**: only run apps you trust.
+
+Also included: startup and shutdown code (B2), test credentials (B3), app name and version in recordings (B10), one session id per process
+(B5), and a `ghostbug check` command that explains why an app cannot be replayed. Replay refuses to start unless the settings name a
+test environment (D5).
+
+**Server-made ids (B4):** record the ids in responses and replace them in later requests. The first version covers JSON fields used in
+paths and bodies; anything else is documented as unsupported.
+
+**Demonstration:** a small app in its own repository, without any import of `examples`.
+
+## Step 5: Regression tests (Phase 8)
+
+The generated test will check three things in order: the set-up requests gave acceptable answers, the original failure did not happen, and
+the last request gave an expected answer (set by the user, or "not a 5xx"). Headers are kept, credentials become environment variables, and
+set-up and clean-up become pytest fixtures.
+
+**Done when:** in P02 the test passes only for `fixed`, and the custom-header test in P03 fails while the bug is present.
+
+## Step 6: Concurrency and guided search (Phases 4 and 5)
+
+**In simple words:** if two people are at different shelves, their order does not matter. Try swapping people at the *same* shelf first.
+
+1. **Evidence.** For each request, collect what it touched: custom events, an optional `touches("cart:ravi", write=True)`, and ids in the
+   path or body. Each has a confidence level.
+2. **Scores.** A pair of overlapping requests scores higher if both touched the same thing, one of them wrote, and they are close to
+   the failing request.
+3. **Search.** Try the highest-scoring orders first.
+4. **Safety rule.** Every few tries, take one from plain nearest-first search. Evidence can be wrong, so it changes the *order* of work and never
+   removes an option. With a fixed share of tries, the cost is at most a constant factor over the baseline when the evidence is useless.
+
+Pseudocode, complexity and comparisons go into `ALGORITHM_EXPLANATION.md`. The worst case remains factorial; only the typical case can improve.
+
+**Inside requests (C1):** a separate, optional experiment in which the app marks points with `await checkpoint("after-read")` and GhostBug chooses
+who continues. This works for `async` code on one event loop. Thread-pool handlers and database-internal scheduling stay unsupported.
+
+**Comparison:** arrival order, random, nearest-first and guided, with equal budgets, at least 30 seeds, 2 to 10 overlapping requests, and
+cases with missing or misleading evidence. **The guided search may turn out no better.** That is still a valid result and will be reported.
+
+## Step 7: Historical bugs (Phase 3)
+
+First comes a candidate table with a real issue link, affected and fixed revisions, and a yes or no on whether whole-request ordering can
+cause the bug. You choose from it before any reproduction work starts.
+
+**Risks, stated early:** many published races happen inside handlers (C1); old revisions may need old package versions; some need PostgreSQL or Redis;
+suitable FastAPI cases may be rare. The target is 2 or 3 complete cases. Failed attempts are listed. No bug is planted in someone else's project.
+
+## Step 8: Benchmark (Phase 9)
+
+A command, `ghostbug bench`, runs a list of cases that state the expected cause in advance. It saves raw rows to `BENCHMARK_RESULTS.csv` with seed,
+budget, versions and machine. Synthetic, independent and historical cases are reported separately and never averaged together.
+
+## Step 9: Documentation and report (Phase 10)
+
+Correct the claims in section 7 of the audit, read the related work in full, then write the research question, method, results and threats to
+validity. `RESEARCH_NOTES.md` starts in step 6 so that decisions are written down when they are made.
+
+---
+
+## Decisions needed from you
+
+| # | Question | Suggestion |
+|---|---|---|
+| 1 | Use the order above? | Yes; mainly because Phase 6 supports everything else |
+| 2 | `ghostbug.toml` or `ghostbug.yaml`? | TOML. Python reads it without extra packages from version 3.11, so the minimum would rise from 3.10 to 3.11 |
+| 3 | Replay external apps in a child process? | Yes, and keep in-process replay as the baseline |
+| 4 | What should the separate demonstration app be? | A small library-lending API with SQLite and a login. It would exercise logins, startup code and ids |
+
+Only question 1 affects the next step. The others can wait until step 4.
