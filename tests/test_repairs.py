@@ -353,7 +353,7 @@ def test_flaky_crash_is_explained():
 
     client(app).get("/end")
     with pytest.raises(NotReproducible, match="flaky. Use more replays per candidate"):
-        find_minimal(Replayer(flaky([True, False, False])), rec.events())
+        find_minimal(Replayer(flaky([True, False, False]), match="legacy"), rec.events())
 
 
 # ---------------------------------------------------------------- replays that cannot work (B8, B11)

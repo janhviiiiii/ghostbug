@@ -113,7 +113,7 @@ def p01():
     print("  recorded crash :", recorded)
     print("  minimal        :", [x.name for x in r.minimal])
     print("  minimal crashes:", got)
-    print("  verification   :", r.verification, "<- counted as reproducing the recorded bug")
+    print("  verification   :", r.verification, "| same bug:", got == recorded)
 
 
 BROKEN = {"mode": "bug"}
@@ -575,17 +575,21 @@ def p21():
 
 @probe("P22", "Does GhostBug notice a wrong answer that is not a crash?")
 def p22():
-    def app_factory(recorder=None):
-        app = FastAPI()
-        app.add_middleware(GhostBugMiddleware, recorder=recorder or Recorder())
+    def not_negative(answer):
+        return "negative total" if answer.json()["total"] < 0 else None
 
-        @app.get("/total")
-        def total():
-            return {"total": -250}
-        return app
-    ev = record(app_factory, [("GET", "/total", {})])
-    print("  200 with total -250:", minimal_or_error(app_factory, ev), "| response body recorded:",
-          any("body" in e.payload for e in ev if e.kind is EventKind.RESPONSE))
+    for checks in ([], [not_negative]):
+        def app_factory(recorder=None):
+            app = FastAPI()
+            app.add_middleware(GhostBugMiddleware, recorder=recorder or Recorder(), checks=checks)
+
+            @app.get("/total")
+            def total():
+                return {"total": -250}
+            return app
+        ev = record(app_factory, [("GET", "/total", {})])
+        print(f"  200 with total -250, {len(checks)} check(s):", minimal_or_error(app_factory, ev),
+              "| response body recorded:", any("body" in e.payload for e in ev if e.kind is EventKind.RESPONSE))
 
 
 @probe("P23", "How hard is the benchmark's ordering problem?")

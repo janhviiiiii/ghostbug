@@ -79,6 +79,16 @@ The recording file keeps every session the app was started for; `--session` pick
 - **Replaying does not change recordings.** During a replay no recording file is opened or written, even if your factory creates a file `Recorder`.
 - **A damaged recording is still readable.** Half-written or invalid lines are skipped and reported; `read_events(path)` returns their line numbers.
 - **Cancelled requests are not crashes.** They are recorded as `cancelled`.
+- **The same bug, not just a similar one.** A replayed crash counts only if the exception, the message and the place in the app's code match the recording. Ids, dates and numbers in messages are ignored, because they change when requests are removed. `--match flexible` ignores the message, `--match legacy` compares only the endpoint and exception type.
+- **Wrong answers count too.** A check is a small function that looks at each answer, so GhostBug can also shrink bugs that return 200. Only the check's name and message are recorded, not the answer. The app you replay against must use the same checks:
+
+  ```python
+  def total_is_not_negative(answer):
+      if answer.path.endswith("/total") and answer.status == 200 and answer.json()["total"] < 0:
+          return "negative total"
+
+  app.add_middleware(GhostBugMiddleware, recorder=recorder, checks=[total_is_not_negative])
+  ```
 - **A replay that cannot work says why.** A request may take 30 seconds (`--timeout`, 0 for no limit). A request whose body was cut by `max_body_bytes` is refused instead of being sent incomplete.
 
 A time limit cannot interrupt code that blocks the event loop itself, such as `time.sleep` in an `async def`.

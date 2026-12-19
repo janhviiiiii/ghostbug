@@ -35,7 +35,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
@@ -43,10 +43,11 @@ from pydantic import BaseModel, Field, model_validator
 from fastapi.staticfiles import StaticFiles
 
 from ghostbug.events import Event, EventKind
+from ghostbug.failure import Failure, expected_failure, failing_index
 from ghostbug.minimize import NotReproducible, Reproduction, find_minimal, regression_test_source
 from ghostbug.ordering import concurrent_pairs, happens_before
 from ghostbug.recorder import parse_event, read_events, split_sessions
-from ghostbug.replay import DEFAULT_TIMEOUT, RecordedRequest, ReplayError, Replayer, expected_failure, requests_from_events
+from ghostbug.replay import DEFAULT_TIMEOUT, RecordedRequest, ReplayError, Replayer, requests_from_events
 from ghostbug.dashboard.report import report_html, report_markdown
 
 STATIC = Path(__file__).parent / "static"
@@ -76,6 +77,7 @@ class AnalyzeSettings(BaseModel):
     max_orders: int = Field(100, ge=1, le=2000, description="most request orders to try when the recorded order does not crash")
     runs_per_test: int = Field(1, ge=1, le=20, description="replays per candidate, for flaky bugs")
     min_hits: int = Field(1, ge=1, le=20, description="failing replays needed to count a candidate as failing")
+    match: Literal["strict", "flexible", "legacy"] = Field("strict", description="when a crash counts as the recorded one")
 
     @model_validator(mode="after")
     def _hits(self) -> "AnalyzeSettings":
@@ -99,7 +101,8 @@ def live_event(e: Event, session: int) -> dict[str, Any]:
     out: dict[str, Any] = {"kind": e.kind.value, "session": session, "seq": e.seq, "name": e.name,
                            "trace_id": e.trace_id, "t": e.wall_time}
     if e.kind is EventKind.RESPONSE:
-        out.update(status=p.get("status"), duration_ms=p.get("duration_ms"), cancelled=bool(p.get("cancelled")))
+        out.update(status=p.get("status"), duration_ms=p.get("duration_ms"), cancelled=bool(p.get("cancelled")),
+                   failed_check=p.get("failed_check"))
     elif e.kind is EventKind.EXCEPTION:
         out.update(type=p.get("type"), message=p.get("message"))
     elif e.kind is EventKind.CUSTOM:
@@ -129,11 +132,9 @@ def _body_text(r: RecordedRequest) -> str:
         return f"<{len(r.body)} bytes of binary data>"
 
 
-def _failure_details(events: list[Event], trace_id: str) -> dict[str, Any]:
-    for e in events:
-        if e.kind is EventKind.EXCEPTION and e.trace_id == trace_id:
-            return {"message": e.payload.get("message"), "traceback": e.payload.get("traceback")}
-    return {"message": None, "traceback": None}
+def _failure_json(f: Failure) -> dict[str, Any]:
+    return {"request_name": f.request_name, "exception_type": f.exception_type, "status": f.status,
+            "check": f.check, "label": f.label, "message": f.message, "where": f.where}
 
 
 def session_summary(events: list[Event]) -> dict[str, Any]:
@@ -144,11 +145,7 @@ def session_summary(events: list[Event]) -> dict[str, Any]:
         "requests": len(requests),
         "cancelled": sum(r.cancelled for r in requests),
         "started_at": events[0].wall_time if events else None,
-        "failure": None if failure is None else {
-            "request_name": failure.request_name,
-            "exception_type": failure.exception_type,
-            "status": failure.status,
-        },
+        "failure": None if failure is None else _failure_json(failure),
     }
 
 
@@ -169,18 +166,8 @@ def session_detail(events: list[Event]) -> dict[str, Any]:
     failure = expected_failure(requests)
     failure_info = None
     if failure is not None:
-        index = next(
-            i for i, r in enumerate(requests)
-            if r.name == failure.request_name
-            and (r.recorded_exception is not None or (r.recorded_status or 0) >= 500)
-        )
-        failure_info = {
-            "index": index,
-            "request_name": failure.request_name,
-            "exception_type": failure.exception_type,
-            "status": failure.status,
-            **_failure_details(events, requests[index].trace_id),
-        }
+        index = failing_index(requests, failure)
+        failure_info = {"index": index, **_failure_json(failure), "traceback": requests[index].recorded_traceback}
 
     return {
         **session_summary(events),
@@ -200,6 +187,8 @@ def session_detail(events: list[Event]) -> dict[str, Any]:
                 "status": r.recorded_status,
                 "exception": r.recorded_exception,
                 "cancelled": r.cancelled,
+                "problem": r.recorded_exception or (f"check {r.recorded_check[0]}" if r.recorded_check else None),
+                "failed_check": r.recorded_check and dict(zip(("name", "message"), r.recorded_check)),
                 "start_ms": ms(r.start_ns),
                 "end_ms": ms(r.end_ns),
                 "events": custom.get(r.trace_id, []),
@@ -233,6 +222,8 @@ def analysis_json(repro: Reproduction, requests: list[RecordedRequest], test_sou
         "event_count": repro.event_count,
         "request_count": len(repro.original),
         "recorded_order_fails": repro.recorded_order_fails,
+        "match": repro.match,
+        "crash": repro.crash and _failure_json(repro.crash),
         "ordering": ordering,
         "ddmin": {
             "from": len(repro.failing_sequence),
@@ -408,7 +399,8 @@ def create_dashboard_app(
         started = time.perf_counter()
         with replay_lock:
             try:
-                repro = find_minimal(Replayer(target.factory, reset=target.reset, timeout=timeout), events, **cfg)
+                replayer = Replayer(target.factory, reset=target.reset, timeout=timeout, match=cfg["match"])
+                repro = find_minimal(replayer, events, **{k: v for k, v in cfg.items() if k != "match"})
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             except NotReproducible as exc:

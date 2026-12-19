@@ -11,14 +11,15 @@ export default function Crash({ session, analysis, onOpen }) {
       <SectionTitle n="02" plain="What went" accent="wrong" />
       <div className="crash-grid">
         <Reveal className="glass spot crash-card">
-          <div className="eyebrow eyebrow-bad"><span className="live-dot live-dot-bad" aria-hidden="true" /> The app crashed</div>
+          <div className="eyebrow eyebrow-bad"><span className="live-dot live-dot-bad" aria-hidden="true" /> {f.check ? "The app gave a wrong answer" : "The app crashed"}</div>
           <div className="crash-endpoint mono glitch" data-text={`${r.method} ${r.path}`}>
             <span className="method">{r.method}</span> {r.path}
           </div>
           <div className="crash-code">
-            returned <strong>HTTP {f.status}</strong> · {f.exception_type || "server error"}
+            returned <strong>HTTP {f.status}</strong> · {f.exception_type || (f.check ? `rejected by ${f.label}` : "server error")}
           </div>
           {f.message && <p className="crash-message mono">“{f.message}”</p>}
+          {f.where && <p className="muted small">in <code>{f.where}</code></p>}
           <p className="muted">
             Request <strong>#{f.index + 1}</strong> of {session.requests}, {offset(r.start_ms)} into the session.
           </p>

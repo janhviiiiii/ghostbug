@@ -35,13 +35,19 @@ function apply(m, e) {
     if (row) Object.assign(row, { status: e.cancelled ? "cancelled" : e.status, ms: e.duration_ms });
     if (e.status >= 500) m.errors += 1;
     else if (e.status >= 400) m.client += 1;
+    if (e.failed_check) problem(m, e, `check ${e.failed_check.name}`, e.failed_check.message);
   } else if (e.kind === "exception") {
-    const row = m.rows.get(e.trace_id);
-    if (row) row.error = e.type;
-    const b = m.perSecond.get(Math.floor(e.t));
-    if (b) b.err += 1;
-    m.crashes.unshift({ id: e.trace_id, type: e.type, message: e.message, name: e.name, session: e.session, t: e.t });
+    problem(m, e, e.type, e.message);
   }
+}
+
+/** A crash, or an answer that one of the app's checks rejected. */
+function problem(m, e, type, message) {
+  const row = m.rows.get(e.trace_id);
+  if (row) row.error = type;
+  const b = m.perSecond.get(Math.floor(e.t));
+  if (b) b.err += 1;
+  m.crashes.unshift({ id: e.trace_id, type, message, name: e.name, session: e.session, t: e.t });
 }
 
 export default function Live({ info, recordings, refresh }) {

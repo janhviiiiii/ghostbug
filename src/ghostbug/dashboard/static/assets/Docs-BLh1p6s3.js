@@ -1,9 +1,9 @@
-import{D as e,S as t,T as n,a as r,b as i,h as a,i as o,n as s,o as c,r as l,t as u}from"./index-BhW-xz65.js";var d=e(),f=n(),p=[[`overview`,`Overview`],[`architecture`,`Architecture`],[`flow`,`Data flow`],[`algorithm`,`The algorithm`],[`pages`,`Pages`],[`code`,`Code map`],[`format`,`Recording format`],[`api`,`REST API`],[`run`,`Running it`],[`glossary`,`Glossary`]],m=`find_minimal(recording):                       # src/ghostbug/minimize.py
+import{D as e,S as t,T as n,a as r,b as i,h as a,i as o,n as s,o as c,r as l,t as u}from"./index-9ZF40uga.js";var d=e(),f=n(),p=[[`overview`,`Overview`],[`architecture`,`Architecture`],[`flow`,`Data flow`],[`algorithm`,`The algorithm`],[`pages`,`Pages`],[`code`,`Code map`],[`format`,`Recording format`],[`api`,`REST API`],[`run`,`Running it`],[`glossary`,`Glossary`]],m=`find_minimal(recording):                       # src/ghostbug/minimize.py
     requests = requests_from_events(session)        # pair each request with its response / exception
     crash    = the first request that raised or returned 5xx
 
     # 1. Replay — does the crash come back in the recorded order?
-    if replay(requests) crashes the same way:       # same request, same exception type
+    if replay(requests) crashes the same way:       # same request, exception, message and place in the code
         failing = requests
     else:
     # 2. Reorder — try the orders the timestamps allow, nearest first

@@ -31,7 +31,7 @@ export default function Investigate({ file, index, autoAnalyze, info, recordings
   const [openRequest, setOpenRequest] = useState(null);
   const [savedChecked, setSavedChecked] = useState(false);
   // How hard the investigation tries; see the settings panel in section (03).
-  const [settings, setSettings] = useState({ verify_runs: null, max_orders: 100, runs_per_test: 1, min_hits: 1 });
+  const [settings, setSettings] = useState({ verify_runs: null, max_orders: 100, runs_per_test: 1, min_hits: 1, match: "strict" });
 
   useEffect(() => {
     api.session(file, index).then(setSession, (e) => setError(e.message));
@@ -155,7 +155,7 @@ function SubNav({ file, index, recordings, crashed }) {
                   <optgroup key={rec.file} label={rec.file}>
                     {[...rec.sessions].reverse().map((s) => (
                       <option key={s.index} value={`${rec.file}#${s.index}`}>
-                        Session {s.index + 1} · {s.requests} requests · {s.failure ? `✕ ${s.failure.exception_type || "crash"}` : "✓ no crash"}
+                        Session {s.index + 1} · {s.requests} requests · {s.failure ? `✕ ${s.failure.label}` : "✓ no crash"}
                       </option>
                     ))}
                   </optgroup>

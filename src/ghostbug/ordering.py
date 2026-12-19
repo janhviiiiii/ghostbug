@@ -30,7 +30,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Iterator, Sequence
 
-from ghostbug.replay import Failure, RecordedRequest, Replayer
+from ghostbug.failure import Failure, failing_index
+from ghostbug.replay import RecordedRequest, Replayer
 
 Order = tuple[int, ...]
 
@@ -143,6 +144,7 @@ class OrderTrial:
     runs: int
     distance: int  # swaps away from the recorded order
     min_hits: int = 1  # failing replays needed to count the order as failing
+    failed_at: int | None = None  # position in ``order`` of the request that failed
 
     @property
     def failed(self) -> bool:
@@ -156,6 +158,8 @@ class OrderingReport:
     preds: list[set[int]]
     trials: list[OrderTrial] = field(default_factory=list)
     exhausted: bool = False  # True when every possible order was tried
+    # Other failures of the same request that came up: not the bug being looked for.
+    other_failures: list[Failure] = field(default_factory=list)
 
     def label(self, i: int) -> str:
         return f"#{i + 1} {self.requests[i].name}"
@@ -239,13 +243,9 @@ class OrderingReport:
 
 def _relevant(requests: list[RecordedRequest], expected: Failure, preds: list[set[int]]) -> int:
     """How many leading requests can matter: drop those that began after the failing one ended."""
-    for k, r in enumerate(requests):
-        if r.name == expected.request_name and (
-            r.recorded_exception is not None or (r.recorded_status or 0) >= 500
-        ):
-            later = [j for j in range(len(requests)) if k in preds[j]]
-            return min(later) if later else len(requests)
-    return len(requests)
+    k = failing_index(requests, expected)
+    later = [j for j in range(len(requests)) if k in preds[j]]
+    return min(later) if later else len(requests)
 
 
 def search_orders(
@@ -281,8 +281,12 @@ def search_orders(
         if len(report.trials) >= max_orders:
             break
         sequence = [requests[i] for i in order]
-        hits = sum(replayer.replay(sequence, expected).reproduced for _ in range(runs_per_order))
-        report.trials.append(OrderTrial(order, hits, runs_per_order, _inversions(order), min_hits))
+        results = [replayer.replay(sequence, expected) for _ in range(runs_per_order)]
+        crashes = [r.reproduced_at for r in results if r.reproduced]
+        report.trials.append(OrderTrial(order, len(crashes), runs_per_order, _inversions(order), min_hits,
+                                        crashes[0] if crashes else None))
+        for r in results:
+            report.other_failures += r.other_failures
         if stop_at_first and report.trials[-1].failed:
             break
     else:

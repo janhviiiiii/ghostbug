@@ -58,7 +58,21 @@ The original plan for this step was:
 
 **Done when:** probes P06, P10, P11, P13, P14, P15 and P20 show the corrected behaviour as tests.
 
-## Step 2: Failure identity (Phase 6)
+## Step 2: Failure identity (Phase 6) — done
+
+**Result:** A1 (a different bug accepted as the recorded one) and the "only crashes" limit are fixed by `src/ghostbug/failure.py`.
+P01 now shrinks to the recorded bug. `tests/test_failure.py` holds the tests. Two older tests changed: one lists the new `match` setting, and
+one replays an app whose crash is on another line than the recorded one, so it now asks for legacy matching.
+
+**What is still open:**
+
+- Two bugs on the same line with the same message, ids and numbers aside, still count as one.
+- A message that prints part of the app's state (for example a list of items) changes while shrinking. Strict matching then keeps more
+  requests than needed. Flexible matching is the answer, and GhostBug suggests it when nothing matched.
+- Generated regression tests still use the old rule on purpose: until step 5, the broader rule is safer there (P02 is unchanged).
+- Investigations saved before this step used the old rule. The page says so; run them again.
+
+The original plan for this step was:
 
 **In simple words:** today GhostBug recognises a bug by its street. It should check the face too.
 

@@ -51,7 +51,7 @@ export default function Hero({ file, index, session, analysis, running, info, in
         <Stat value={session.concurrent.length} label="Pairs that ran at the same time" tone="hot" />
         <Stat
           value={crashed ? 1 : 0}
-          label={crashed ? `Crash · ${session.failure.exception_type || `HTTP ${session.failure.status}`}` : "Crashes"}
+          label={crashed ? `${session.failure.check ? "Wrong answer" : "Crash"} · ${session.failure.label}` : "Crashes"}
           tone={crashed ? "bad" : "good"}
           mark={crashed ? "✕" : "✓"}
         />

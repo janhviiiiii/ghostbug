@@ -31,7 +31,7 @@ export default function Sessions({ recordings, info, refresh }) {
         );
         if (q) {
           sessions = sessions.filter((s) =>
-            [rec.file, s.failure?.request_name, s.failure?.exception_type].some((x) => x?.toLowerCase().includes(q))
+            [rec.file, s.failure?.request_name, s.failure?.label].some((x) => x?.toLowerCase().includes(q))
           );
         }
         sessions = [...sessions].sort((a, b) =>
@@ -164,7 +164,7 @@ export default function Sessions({ recordings, info, refresh }) {
                 <div className="session-top">
                   <span className="mono muted small">Session {s.index + 1}</span>
                   {s.failure ? (
-                    <span className="status status-server"><span aria-hidden="true">✕</span> {s.failure.exception_type || `HTTP ${s.failure.status}`}</span>
+                    <span className="status status-server"><span aria-hidden="true">✕</span> {s.failure.label}</span>
                   ) : (
                     <span className="status status-ok"><span aria-hidden="true">✓</span> No crash</span>
                   )}

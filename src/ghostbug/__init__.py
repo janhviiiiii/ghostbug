@@ -1,6 +1,7 @@
 """GhostBug: capture, replay and minimize hard-to-reproduce bugs."""
 
 from ghostbug.events import Event, EventKind
+from ghostbug.failure import Answer
 from ghostbug.recorder import (
     Recorder,
     current_trace_id,
@@ -13,6 +14,7 @@ from ghostbug.recorder import (
 )
 
 __all__ = [
+    "Answer",
     "Event",
     "EventKind",
     "Recorder",

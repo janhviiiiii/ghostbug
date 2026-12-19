@@ -55,7 +55,7 @@ export default function Answer({ session, analysis, running, investigate, info, 
                 {shortBody(r.body) && <span className="flow-body mono">{shortBody(r.body)}</span>}
                 <span className="flow-foot">
                   {last ? (
-                    <span className="status status-server">✕ crash · {f.exception_type || `HTTP ${f.status}`}</span>
+                    <span className="status status-server">✕ crash · {f.label}</span>
                   ) : isTrigger ? (
                     <span className="tag tag-trigger">order matters</span>
                   ) : (

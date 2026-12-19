@@ -37,7 +37,7 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
   const rows = session.request_list.filter((r) => {
     if (query && !`${r.method} ${r.path} ${r.body}`.toLowerCase().includes(query.toLowerCase())) return false;
     if (view === "overlap") return overlaps.has(r.index);
-    if (view === "failed") return statusKind(r.status, r.exception, r.cancelled) !== "ok";
+    if (view === "failed") return statusKind(r.status, r.problem, r.cancelled) !== "ok";
     if (view === "minimal") return minimal.has(r.index);
     return true;
   });
@@ -103,7 +103,7 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
         </div>
 
         {rows.map((r) => {
-          const kind = statusKind(r.status, r.exception, r.cancelled);
+          const kind = statusKind(r.status, r.problem, r.cancelled);
           const start = r.start_ms ?? 0;
           const end = r.end_ms ?? start;
           const classes = [
@@ -151,7 +151,7 @@ export default function Timeline({ session, overlaps, analysis, selected, onOpen
           <div className="tooltip-title">#{tip.r.index + 1} {tip.r.method} {tip.r.path}</div>
           <div>Arrived {offset(tip.r.start_ms)}</div>
           <div>Took {duration((tip.r.end_ms ?? tip.r.start_ms) - tip.r.start_ms)}</div>
-          <div>Status {tip.r.cancelled ? "cancelled" : tip.r.status}{tip.r.exception ? ` · ${tip.r.exception}` : ""}</div>
+          <div>Status {tip.r.cancelled ? "cancelled" : tip.r.status}{tip.r.problem ? ` · ${tip.r.problem}` : ""}</div>
         </div>
       )}
     </section>

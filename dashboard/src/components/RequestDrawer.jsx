@@ -17,7 +17,7 @@ export default function RequestDrawer({ request: r, overlaps, inMinimal, onOpen,
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const kind = statusKind(r.status, r.exception, r.cancelled);
+  const kind = statusKind(r.status, r.problem, r.cancelled);
 
   return (
     <aside className="drawer" aria-label={`Request ${r.index + 1}`}>
@@ -33,9 +33,10 @@ export default function RequestDrawer({ request: r, overlaps, inMinimal, onOpen,
         <dt>Status</dt>
         <dd>
           <span className={`status status-${kind}`}>
-            <span aria-hidden="true">{STATUS[kind].icon}</span> {r.status ?? "–"} {r.cancelled ? "Cancelled" : STATUS[kind].label}
+            <span aria-hidden="true">{STATUS[kind].icon}</span> {r.status ?? "–"} {r.cancelled ? "Cancelled" : r.failed_check ? "Wrong answer" : STATUS[kind].label}
           </span>
-          {r.exception && <> · <code>{r.exception}</code></>}
+          {r.problem && <> · <code>{r.problem}</code></>}
+          {r.failed_check && <>: {r.failed_check.message}</>}
         </dd>
         <dt>Arrived</dt><dd>{offset(r.start_ms)}</dd>
         <dt>Took</dt><dd>{duration((r.end_ms ?? r.start_ms) - r.start_ms)}</dd>

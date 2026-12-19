@@ -119,6 +119,12 @@ export default function Investigation({ session, analysis, running, runError, se
                 <Result bad>
                   ✕ Crashed in {a.verification.reproduced} of {a.verification.runs} runs ({Math.round(a.verification.rate * 100)}%). Reliable enough to debug.
                 </Result>
+                {a.crash?.message && a.crash.message !== session.failure.message && (
+                  <p className="muted small">The short version says <code>{a.crash.message}</code>; the recording said <code>{session.failure.message}</code>. Same bug, other numbers.</p>
+                )}
+                {!a.match && (
+                  <p className="muted small">This result was saved before GhostBug compared messages and code locations. Run it again to check that it is the same bug.</p>
+                )}
               </>
             )}
           </Step>
@@ -181,6 +187,15 @@ function Settings({ settings, setSettings, info, disabled }) {
       {field("max_orders", "Max orders to try", settings.max_orders, 1, 2000, "Upper limit for the ordering search when the recorded order does not crash")}
       {field("runs_per_test", "Replays per candidate", settings.runs_per_test, 1, 20, "For flaky bugs: replay each candidate several times")}
       {field("min_hits", "Crashes needed", settings.min_hits, 1, settings.runs_per_test, "How many of those replays must crash to count it as crashing")}
+      <label className="setting" title="When a crash counts as the recorded bug. Strict: same error, message and place in the code. Flexible: the message may differ. Legacy: same error type on the same request.">
+        <span>Same bug means</span>
+        <select className="field" style={{ width: 112 }} value={settings.match} disabled={disabled}
+          onChange={(e) => setSettings((s) => ({ ...s, match: e.target.value }))}>
+          <option value="strict">strict</option>
+          <option value="flexible">flexible</option>
+          <option value="legacy">legacy</option>
+        </select>
+      </label>
       <p className="muted small">Raise replays per candidate for bugs that only crash some of the time.</p>
     </details>
   );

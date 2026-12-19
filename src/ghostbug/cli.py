@@ -15,10 +15,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ghostbug.failure import MODES, expected_failure, near_misses
 from ghostbug.minimize import NotReproducible, find_minimal, regression_test_source
 from ghostbug.ordering import STRATEGIES, search_orders
 from ghostbug.recorder import read_events, split_sessions
-from ghostbug.replay import DEFAULT_TIMEOUT, ReplayError, Replayer, expected_failure, requests_from_events
+from ghostbug.replay import DEFAULT_TIMEOUT, ReplayError, Replayer, requests_from_events
 
 
 def import_target(target: str) -> Any:
@@ -61,7 +62,7 @@ def _load_session(args: argparse.Namespace) -> list | None:
 
 def _replayer(args: argparse.Namespace) -> Replayer:
     reset = import_target(args.reset) if args.reset else None
-    return Replayer(import_target(args.app), reset=reset, timeout=args.timeout or None)
+    return Replayer(import_target(args.app), reset=reset, timeout=args.timeout or None, match=args.match)
 
 
 def _replay(args: argparse.Namespace) -> int:
@@ -74,8 +75,7 @@ def _replay(args: argparse.Namespace) -> int:
     if expected is None:
         print("no failure in this session; replaying once to compare statuses")
     else:
-        what = expected.exception_type or f"HTTP {expected.status}"
-        print(f"looking for: {what} on {expected.request_name}")
+        print(f"looking for: {expected.label} on {expected.request_name}")
 
     replayer = _replayer(args)
 
@@ -92,7 +92,15 @@ def _replay(args: argparse.Namespace) -> int:
             mark = "FAIL" if step.failed else "ok  "
             print(f"  {mark} {step.status} {step.request.name}")
     print(report)
+    if not report.reproduced:
+        _hint([f for r in report.results for f in r.other_failures], expected, args.match)
     return 0 if report.reproduced else 1
+
+
+def _hint(others: list, expected: Any, match: str) -> None:
+    hint = near_misses(others, expected, match)
+    if hint:
+        print(hint)
 
 
 def _orders(args: argparse.Namespace) -> int:
@@ -104,8 +112,7 @@ def _orders(args: argparse.Namespace) -> int:
     if expected is None:
         print("no failure in this session: nothing to search for")
         return 2
-    what = expected.exception_type or f"HTTP {expected.status}"
-    print(f"looking for: {what} on {expected.request_name}")
+    print(f"looking for: {expected.label} on {expected.request_name}")
     report = search_orders(
         _replayer(args),
         requests,
@@ -117,6 +124,8 @@ def _orders(args: argparse.Namespace) -> int:
         seed=args.seed,
     )
     print(report.summary())
+    if not report.failing:
+        _hint(report.other_failures, expected, args.match)
     return 0 if report.failing else 1
 
 
@@ -206,6 +215,9 @@ def _timeout(p: argparse.ArgumentParser) -> None:
 
 def _common(p: argparse.ArgumentParser) -> None:
     _timeout(p)
+    p.add_argument("--match", choices=MODES, default="strict",
+                   help="when a crash counts as the recorded one. strict (default): same error, message and code "
+                        "path; flexible: same error and line of code; legacy: same error type on the same request")
     p.add_argument("recording", help="a .jsonl file written by the Recorder")
     p.add_argument("--app", required=True,
                    help="module:factory that builds the app, e.g. examples.shop_app:replay_app")

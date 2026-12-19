@@ -29,6 +29,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable
 
 from ghostbug.events import Event, EventKind
+from ghostbug.failure import Failure, app_frames, check_mode, expected_failure
 from ghostbug.recorder import Recorder, replay_mode
 
 ASGIApp = Callable[..., Any]
@@ -73,30 +74,13 @@ class RecordedRequest:
     start_ns: int | None = None
     end_ns: int | None = None
     cancelled: bool = False  # it was stopped before the app answered
+    recorded_message: str | None = None
+    recorded_traceback: str | None = field(default=None, repr=False)
+    recorded_check: tuple[str, str] | None = None  # name and message of the check that rejected the answer
 
     @property
     def name(self) -> str:
         return f"{self.method} {self.path}"
-
-
-@dataclass(frozen=True)
-class Failure:
-    """What a failure looks like, so a replay can be checked against it.
-
-    Two failures match when they happen on the same request (method and path)
-    and, if the original raised, with the same exception type.
-    """
-
-    request_name: str
-    exception_type: str | None
-    status: int
-
-    def matches(self, other: "Failure | None") -> bool:
-        if other is None or other.request_name != self.request_name:
-            return False
-        if self.exception_type is not None:
-            return other.exception_type == self.exception_type
-        return other.status >= 500
 
 
 @dataclass
@@ -107,10 +91,11 @@ class StepResult:
     exception_type: str | None = None
     exception_message: str | None = None
     traceback: str | None = None
+    failed_check: tuple[str, str] | None = None  # name and message
 
     @property
     def failed(self) -> bool:
-        return self.exception_type is not None or self.status >= 500
+        return self.exception_type is not None or self.status >= 500 or self.failed_check is not None
 
     @property
     def diverged(self) -> bool:
@@ -123,7 +108,11 @@ class StepResult:
     def failure(self) -> Failure | None:
         if not self.failed:
             return None
-        return Failure(self.request.name, self.exception_type, self.status)
+        if self.exception_type is None and self.status < 500:
+            name, message = self.failed_check
+            return Failure(self.request.name, None, self.status, message, check=name)
+        return Failure(self.request.name, self.exception_type, self.status,
+                       self.exception_message, app_frames(self.traceback))
 
 
 @dataclass
@@ -131,6 +120,7 @@ class ReplayResult:
     steps: list[StepResult]
     expected: Failure | None
     events: list[Event] = field(default_factory=list)
+    match: str = "strict"  # when a failure counts as the expected one; see ghostbug.failure
 
     @property
     def failure(self) -> Failure | None:
@@ -143,9 +133,22 @@ class ReplayResult:
     @property
     def reproduced(self) -> bool:
         """True when the replay failed the same way the recording did."""
+        return self.reproduced_at is not None
+
+    @property
+    def reproduced_at(self) -> int | None:
+        """Which step failed the way the recording did."""
         if self.expected is None:
-            return False
-        return any(self.expected.matches(step.failure()) for step in self.steps)
+            return None
+        return next((i for i, s in enumerate(self.steps) if self.expected.matches(s.failure(), self.match)), None)
+
+    @property
+    def other_failures(self) -> list[Failure]:
+        """Failures of the same request that are *not* the recorded one."""
+        if self.expected is None:
+            return []
+        found = [s.failure() for s in self.steps if s.request.name == self.expected.request_name]
+        return [f for f in found if f and not self.expected.matches(f, self.match)]
 
     @property
     def divergences(self) -> list[StepResult]:
@@ -180,7 +183,8 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
     """Rebuild the HTTP requests in a recording, in the order they arrived."""
     events = list(events)
     status_by_trace: dict[str, int] = {}
-    exception_by_trace: dict[str, str] = {}
+    exception_by_trace: dict[str, dict[str, Any]] = {}
+    check_by_trace: dict[str, tuple[str, str]] = {}
     end_by_trace: dict[str, int] = {}
     cancelled: set[str] = set()
     for e in events:
@@ -189,14 +193,17 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
             end_by_trace[e.trace_id] = e.mono_ns
             if e.payload.get("cancelled"):
                 cancelled.add(e.trace_id)
+            if failed := e.payload.get("failed_check"):
+                check_by_trace[e.trace_id] = (failed["name"], failed["message"])
         elif e.kind is EventKind.EXCEPTION:
-            exception_by_trace.setdefault(e.trace_id, e.payload.get("type"))
+            exception_by_trace.setdefault(e.trace_id, e.payload)
 
     requests = []
     for e in events:
         if e.kind is not EventKind.REQUEST:
             continue
         p = e.payload
+        crash = exception_by_trace.get(e.trace_id, {})
         headers = {
             k: v
             for k, v in p.get("headers", {}).items()
@@ -213,7 +220,10 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
                 body=_decode_body(p),
                 body_truncated=bool(p.get("body_truncated")),
                 recorded_status=status_by_trace.get(e.trace_id),
-                recorded_exception=exception_by_trace.get(e.trace_id),
+                recorded_exception=crash.get("type"),
+                recorded_message=crash.get("message"),
+                recorded_traceback=crash.get("traceback"),
+                recorded_check=check_by_trace.get(e.trace_id),
                 start_ns=e.mono_ns,
                 end_ns=end_by_trace.get(e.trace_id),
                 cancelled=e.trace_id in cancelled,
@@ -222,20 +232,13 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
     return requests
 
 
-def expected_failure(requests: Iterable[RecordedRequest]) -> Failure | None:
-    """The first failure in the recording: the one replay tries to reproduce."""
-    for r in requests:
-        if r.recorded_exception is not None or (r.recorded_status or 0) >= 500:
-            return Failure(r.name, r.recorded_exception, r.recorded_status or 500)
-    return None
-
-
 # ---------------------------------------------------------------- the ASGI driver
 
 
 async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
     headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in req.headers.items()]
     headers.append((b"content-length", str(len(req.body)).encode()))
+    report: dict[str, Any] = {}
     scope = {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
@@ -249,6 +252,7 @@ async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
         "headers": headers,
         "client": ("ghostbug-replay", 0),
         "server": ("replay", 80),
+        "ghostbug.report": report,  # GhostBug's middleware in the replayed app writes here what it saw
     }
 
     body_sent = False
@@ -285,6 +289,11 @@ async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
         response_done.set()
     result.status = status if status is not None else 500
     result.body = b"".join(chunks)
+    result.failed_check = report.get("failed_check")
+    if result.exception_type is None and "exception" in report:
+        # A layer around GhostBug's middleware answered in place of the exception.
+        # The recording holds the exception, so compare that.
+        result.exception_type, result.exception_message, result.traceback = report["exception"]
     return result
 
 
@@ -328,6 +337,9 @@ class Replayer:
     When it is exceeded the whole search stops with :class:`ReplayTimeout`: the
     stuck request may still change the app's state, so later replays could not
     be trusted. Code that blocks the event loop itself cannot be interrupted.
+
+    ``match`` says when a failure counts as the recorded one: "strict",
+    "flexible" or "legacy" (see :mod:`ghostbug.failure`).
     """
 
     def __init__(
@@ -336,10 +348,12 @@ class Replayer:
         reset: Callable[[], None] | None = None,
         header_overrides: dict[str, str] | None = None,
         timeout: float | None = DEFAULT_TIMEOUT,
+        match: str = "strict",
     ):
         self.app_factory = app_factory
         self.reset = reset
         self.timeout = timeout
+        self.match = check_mode(match)
         self.header_overrides = {k.lower(): v for k, v in (header_overrides or {}).items()}
         try:
             self._wants_recorder = "recorder" in inspect.signature(app_factory).parameters
@@ -372,6 +386,7 @@ class Replayer:
             steps=steps,
             expected=expected,
             events=recorder.events() if recorder else [],
+            match=self.match,
         )
 
     async def _run(self, app, requests, expected, stop_on_failure) -> list[StepResult]:
@@ -401,7 +416,7 @@ class Replayer:
             now["request"], now["since"] = req, time.monotonic()
             step = await _send_request(app, req)
             steps.append(step)
-            if stop_on_failure and expected is not None and expected.matches(step.failure()):
+            if stop_on_failure and expected is not None and expected.matches(step.failure(), self.match):
                 break
         return steps
 

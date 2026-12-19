@@ -23,18 +23,18 @@ Two things make it cheaper here than the textbook version:
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Sequence, TypeVar
 
 from ghostbug.events import Event
+from ghostbug.failure import Failure, expected_failure, near_misses
 from ghostbug.ordering import OrderingReport, search_orders
 from ghostbug.replay import (
-    Failure,
     RecordedRequest,
     Replayer,
     ReproductionReport,
-    expected_failure,
     requests_from_events,
 )
 
@@ -133,17 +133,27 @@ class Reproduction:
     stats: DDStats = field(default_factory=DDStats)
     seconds: float = 0.0
     verification: ReproductionReport | None = None
+    match: str = "strict"
 
     @property
     def reduction(self) -> float:
         """Share of requests removed, 0..1."""
         return 1 - len(self.minimal) / len(self.original) if self.original else 0.0
 
+    @property
+    def crash(self) -> Failure | None:
+        """The failure the minimal sequence ends in. Its numbers may differ from the recorded ones."""
+        for r in self.verification.results if self.verification else []:
+            if r.reproduced:
+                return r.steps[r.reproduced_at].failure()
+        return None
+
     def summary(self) -> str:
         e = self.expected
         lines = [
             f"session: {self.event_count} events, {len(self.original)} requests",
-            f"failure: {e.exception_type or f'HTTP {e.status}'} on {e.request_name}",
+            f"failure: {e.label} on {e.request_name}",
+            f"recorded: {e.describe()}  [{self.match} matching]",
             "step 1 replay in recorded order: "
             + ("reproduces" if self.recorded_order_fails else "does not reproduce"),
         ]
@@ -164,6 +174,8 @@ class Reproduction:
         )
         if self.verification is not None:
             lines.append(f"step 4 verify: {self.verification}")
+            if self.crash:
+                lines.append(f"       ends in: {self.crash.describe()}")
         lines.append("minimal reproduction:")
         for pos, r in enumerate(self.minimal, 1):
             lines.append(f"  {pos}. {r.name}{_body_preview(r)}")
@@ -208,47 +220,66 @@ def find_minimal(
     if expected is None:
         raise ValueError("the recording contains no failure to minimize")
 
-    def fails(sequence: list[RecordedRequest]) -> bool:
-        hits = 0
-        for _ in range(runs_per_test):
-            hits += replayer.replay(sequence, expected).reproduced
-            if hits >= min_hits:
-                return True
-        return False
+    others: list[Failure] = []  # failures of the same request that are not the recorded one
 
-    recorded_fails = fails(original)
+    def crash_at(sequence: list[RecordedRequest]) -> int | None:
+        """Position of the request that fails like the recorded one; None if too few replays fail."""
+        positions = []
+        for _ in range(runs_per_test):
+            result = replayer.replay(sequence, expected)
+            others.extend(result.other_failures)
+            if result.reproduced_at is not None:
+                positions.append(result.reproduced_at)
+            if len(positions) >= min_hits:
+                return positions[0]
+        return None
+
+    sequence, at = original, crash_at(original)
+    recorded_fails = at is not None
     ordering = None
-    if recorded_fails:
-        sequence = original
-    else:
+    if not recorded_fails:
         ordering = search_orders(
             replayer, original, expected, max_orders=max_orders,
             runs_per_order=runs_per_test, min_hits=min_hits, stop_at_first=False,
         )
         best = ordering.first_failing
         if best is None:
+            hint = near_misses(others + ordering.other_failures, expected, replayer.match)
             raise NotReproducible(
-                f"no order reproduced {expected.request_name} "
-                f"({len(ordering.trials)} tried)"
+                f"no order reproduced {expected.describe()} on {expected.request_name} "
+                f"({len(ordering.trials)} tried). {hint}".strip()
             )
-        sequence = [ordering.requests[i] for i in best.order]
-
-    # Requests after the failing one never run (replay stops at the failure).
-    last = next(k for k, r in enumerate(sequence) if _is_failing_request(r, expected))
-    sequence = sequence[: last + 1]
-    prefix, pinned = sequence[:-1], sequence[-1]
+        sequence, at = [ordering.requests[i] for i in best.order], best.failed_at
+    sequence = sequence[: at + 1]  # requests after the crash never run
 
     stats = DDStats()
     started = time.perf_counter()
-    try:
-        kept = ddmin(prefix, lambda sub: fails(sub + [pinned]), stats)
-    except DoesNotFail as exc:
-        raise NotReproducible(
-            f"{expected.request_name} crashed once in replay, then not again with the same requests, so the bug is "
-            f"flaky. Use more replays per candidate (now {runs_per_test}, with {min_hits} crash(es) needed)"
-        ) from exc
+    minimal = sequence
+    while True:
+        prefix, pinned = minimal[:-1], minimal[-1]
+        crashed_at: dict[tuple[int, ...], int] = {}
+
+        def fails(sub: list[RecordedRequest]) -> bool:
+            position = crash_at(sub + [pinned])
+            if position is None:
+                return False
+            crashed_at[tuple(map(id, sub))] = position
+            return True
+
+        try:
+            kept = ddmin(prefix, fails, stats)
+        except DoesNotFail as exc:
+            raise NotReproducible(
+                f"{expected.request_name} crashed once in replay, then not again with the same requests, so the bug is "
+                f"flaky. Use more replays per candidate (now {runs_per_test}, with {min_hits} crash(es) needed)"
+            ) from exc
+        # Usually the pinned request crashed. But an earlier call of the same endpoint may have
+        # crashed instead: then that one is the end of the sequence, and it can be cut further.
+        position = crashed_at[tuple(map(id, kept))]
+        minimal = (kept + [pinned])[: position + 1]
+        if position == len(kept):
+            break
     seconds = time.perf_counter() - started
-    minimal = kept + [pinned]
 
     verification = replayer.reproduce(minimal, expected, runs=verify_runs) if verify_runs else None
     return Reproduction(
@@ -262,12 +293,7 @@ def find_minimal(
         stats=stats,
         seconds=seconds,
         verification=verification,
-    )
-
-
-def _is_failing_request(r: RecordedRequest, expected: Failure) -> bool:
-    return r.name == expected.request_name and (
-        r.recorded_exception is not None or (r.recorded_status or 0) >= 500
+        match=replayer.match,
     )
 
 
@@ -296,6 +322,7 @@ def regression_test_source(
             "    ),"
         )
     reset = f"import_target({reset_target!r})" if reset_target else "None"
+    check = f", check={e.check!r}" if e.check else ""
     return f'''"""Regression test written by GhostBug from {source}.
 
 Minimal reproduction: {len(repro.minimal)} of {len(repro.original)} recorded requests.
@@ -309,19 +336,19 @@ REQUESTS = [
 {chr(10).join(reqs)}
 ]
 
-EXPECTED = Failure({e.request_name!r}, {e.exception_type!r}, {e.status!r})
+EXPECTED = Failure({e.request_name!r}, {e.exception_type!r}, {e.status!r}{check})
 
 
 def test_{_slug(e)}():
-    replayer = Replayer(import_target({app_target!r}), reset={reset})
+    replayer = Replayer(import_target({app_target!r}), reset={reset}, match="legacy")
     result = replayer.replay(REQUESTS, EXPECTED)
     step = result.steps[-1]
     assert not result.reproduced, (
-        f"{{EXPECTED.request_name}} still fails: {{step.exception_type}}: {{step.exception_message}}"
+        f"{{EXPECTED.request_name}} still fails: {{step.failure().describe()}}"
     )
 '''
 
 
 def _slug(e: Failure) -> str:
     words = [w for w in e.request_name.lower().replace("/", " ").split() if w.isidentifier()]
-    return "_".join(["no", (e.exception_type or "server_error").lower(), "on", *words])[:80]
+    return "_".join(["no", re.sub(r"\W", "", e.exception_type or e.check or "server_error").lower(), "on", *words])[:80]

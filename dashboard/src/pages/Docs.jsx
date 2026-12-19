@@ -23,7 +23,7 @@ const ALGORITHM = `find_minimal(recording):                       # src/ghostbug
     crash    = the first request that raised or returned 5xx
 
     # 1. Replay — does the crash come back in the recorded order?
-    if replay(requests) crashes the same way:       # same request, same exception type
+    if replay(requests) crashes the same way:       # same request, exception, message and place in the code
         failing = requests
     else:
     # 2. Reorder — try the orders the timestamps allow, nearest first

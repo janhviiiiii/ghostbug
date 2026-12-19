@@ -21,6 +21,14 @@ def _step(r: dict[str, Any]) -> str:
     return f"{r['method']} {r['path']}{body}"
 
 
+def _minimal_message(recorded: dict[str, Any], result: dict[str, Any]) -> list[str]:
+    """The shorter sequence may end in other numbers; show them, so nobody is surprised."""
+    message = (result.get("crash") or {}).get("message")
+    if not message or message == recorded.get("message"):
+        return []
+    return [f"After shrinking, the same bug says: {message}", ""]
+
+
 def report_markdown(file: str, index: int, detail: dict[str, Any], saved: dict[str, Any]) -> str:
     a = saved["result"]
     s = saved.get("settings", {})
@@ -38,7 +46,7 @@ def report_markdown(file: str, index: int, detail: dict[str, Any], saved: dict[s
         f"| Events recorded | {detail['events']} |",
         f"| Requests | {detail['requests']} |",
         f"| Overlapping request pairs | {len(detail['concurrent'])} |",
-        f"| Crash | {f.get('exception_type') or 'HTTP ' + str(f.get('status'))} on `{f.get('request_name')}` |",
+        f"| Crash | {f.get('label')} on `{f.get('request_name')}` |",
         f"| Crashes in recorded order | {'yes' if a['recorded_order_fails'] else 'no (timing-dependent)'} |",
         f"| Minimal reproduction | {len(a['minimal'])} of {a['request_count']} requests ({a['reduction'] * 100:.1f}% removed) |",
     ]
@@ -48,13 +56,15 @@ def report_markdown(file: str, index: int, detail: dict[str, Any], saved: dict[s
     lines += [
         "",
         f"Settings: verification runs {s.get('verify_runs', '–')}, max orders {s.get('max_orders', '–')}, "
-        f"runs per test {s.get('runs_per_test', 1)}, min hits {s.get('min_hits', 1)}.",
+        f"runs per test {s.get('runs_per_test', 1)}, min hits {s.get('min_hits', 1)}, "
+        f"same bug means: {a.get('match', 'legacy')} matching.",
         "",
         "## The crash",
         "",
-        f"Request #{f.get('index', 0) + 1} returned HTTP {f.get('status')}: **{f.get('exception_type')}**"
+        f"Request #{f.get('index', 0) + 1} returned HTTP {f.get('status')}: **{f.get('label')}**"
         + (f": {f.get('message')}" if f.get("message") else ""),
         "",
+        *_minimal_message(f, a),
     ]
     o = a.get("ordering")
     lines += ["## Ordering", ""]
