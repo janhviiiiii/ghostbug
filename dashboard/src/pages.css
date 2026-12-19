@@ -483,3 +483,12 @@ img, video, canvas { max-width: 100%; height: auto; }
   .stats { grid-template-columns: 1fr 1fr; }
   .sv-track { zoom: 0.6; }
 }
+
+/* small laptops: the step editor sits beside the side panel, so its columns tighten to fit */
+@media (min-width: 1101px) and (max-width: 1380px) {
+  .lab-grid { grid-template-columns: minmax(0, 1fr) 320px; }
+  .lab-editor { padding-inline: 20px; }
+  .step-row { grid-template-columns: 16px 74px minmax(0, 1.1fr) minmax(0, 1fr) 52px auto auto; gap: 6px; padding-inline: 10px; }
+  .step-row .field { min-width: 0; width: 100%; padding-inline: 8px; }
+  .step-row .together { white-space: nowrap; font-size: 12px; gap: 5px; }
+}

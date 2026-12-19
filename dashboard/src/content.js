@@ -66,7 +66,7 @@ export const PIPELINE = [
     id: "verify",
     name: "Verify & test",
     title: "Prove it, then keep it as a test",
-    what: "The minimal sequence is replayed many times (20 by default) to measure how reliably it crashes. GhostBug then writes a pytest regression test that replays exactly those requests, so the bug can never come back unnoticed.",
+    what: "The minimal sequence is replayed many times (20 by default) to measure how reliably it crashes. GhostBug then writes a pytest regression test that replays exactly those requests, which fails if the same bug comes back.",
     input: "the minimal sequence",
     output: "reliability (e.g. 20/20) · a pytest file",
     files: ["src/ghostbug/minimize.py"],

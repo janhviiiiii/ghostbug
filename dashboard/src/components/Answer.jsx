@@ -120,7 +120,7 @@ function RegressionTest({ source, file }) {
           <h3>GhostBug wrote a regression test for this crash</h3>
           <p className="muted small">
             It fails while the bug is there and passes once it is fixed. Save it in <code>tests/</code> and run{" "}
-            <code>pytest</code>, so this bug can never come back unnoticed.
+            <code>pytest</code>, so the test fails if this bug comes back.
           </p>
         </div>
         <div className="row">
