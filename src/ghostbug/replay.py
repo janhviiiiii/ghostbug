@@ -30,8 +30,9 @@ from typing import Any, Callable, Iterable
 
 from ghostbug.events import Event, EventKind
 from ghostbug.failure import Failure, app_frames, check_mode, expected_failure
-from ghostbug.privacy import REDACTED
+from ghostbug.privacy import REDACTED, plain_name
 from ghostbug.recorder import Recorder, replay_mode
+from ghostbug.rewrite import IdMap, fill_secrets, secrets_without_value
 
 ASGIApp = Callable[..., Any]
 
@@ -77,6 +78,7 @@ class RecordedRequest:
     recorded_message: str | None = None
     recorded_traceback: str | None = field(default=None, repr=False)
     recorded_check: tuple[str, str] | None = None  # name and message of the check that rejected the answer
+    recorded_ids: dict[str, Any] = field(default_factory=dict)  # ids in the recorded answer (ghostbug.rewrite)
     redacted: tuple[str, ...] = ()  # what was removed from it as secret, for example "body:password"
 
     @property
@@ -187,11 +189,13 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
     exception_by_trace: dict[str, dict[str, Any]] = {}
     check_by_trace: dict[str, tuple[str, str]] = {}
     end_by_trace: dict[str, int] = {}
+    ids_by_trace: dict[str, dict[str, Any]] = {}
     cancelled: set[str] = set()
     for e in events:
         if e.kind is EventKind.RESPONSE:
             status_by_trace[e.trace_id] = e.payload.get("status")
             end_by_trace[e.trace_id] = e.mono_ns
+            ids_by_trace[e.trace_id] = e.payload.get("ids") or {}
             if e.payload.get("cancelled"):
                 cancelled.add(e.trace_id)
             if failed := e.payload.get("failed_check"):
@@ -225,7 +229,8 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
                 recorded_message=crash.get("message"),
                 recorded_traceback=crash.get("traceback"),
                 recorded_check=check_by_trace.get(e.trace_id),
-                redacted=tuple(p.get("redacted", ())),
+                recorded_ids=ids_by_trace.get(e.trace_id, {}),
+                redacted=tuple(p.get("redacted") or (f"header:{k}" for k, v in p.get("headers", {}).items() if v == REDACTED)),
                 start_ns=e.mono_ns,
                 end_ns=end_by_trace.get(e.trace_id),
                 cancelled=e.trace_id in cancelled,
@@ -237,7 +242,7 @@ def requests_from_events(events: Iterable[Event]) -> list[RecordedRequest]:
 # ---------------------------------------------------------------- the ASGI driver
 
 
-async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
+async def _send_request(app: ASGIApp, req: RecordedRequest, state: dict[str, Any]) -> StepResult:
     headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in req.headers.items()]
     headers.append((b"content-length", str(len(req.body)).encode()))
     report: dict[str, Any] = {}
@@ -254,6 +259,7 @@ async def _send_request(app: ASGIApp, req: RecordedRequest) -> StepResult:
         "headers": headers,
         "client": ("ghostbug-replay", 0),
         "server": ("replay", 80),
+        "state": state.copy(),
         "ghostbug.report": report,  # GhostBug's middleware in the replayed app writes here what it saw
     }
 
@@ -322,6 +328,45 @@ def _run_loop(coro: Any) -> Any:
         loop.close()
 
 
+# ---------------------------------------------------------------- startup and shutdown code
+
+
+class _Lifespan:
+    """Runs the app's startup and shutdown code around a replay, as a real server does."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+        self.state: dict[str, Any] = {}  # what startup shares with the requests (request.state)
+        self._inbox: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._started: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._task: asyncio.Task[None] | None = None
+
+    async def start(self) -> None:
+        self._inbox.put_nowait({"type": "lifespan.startup"})
+        self._task = asyncio.ensure_future(self._run())
+        await self._started
+
+    async def _run(self) -> None:
+        scope = {"type": "lifespan", "asgi": {"version": "3.0", "spec_version": "2.0"}, "state": self.state}
+        try:
+            await self.app(scope, self._inbox.get, self._send)
+        except Exception:  # the app does not know the lifespan protocol, which is allowed
+            pass
+        if not self._started.done():
+            self._started.set_result(None)
+
+    async def _send(self, message: dict[str, Any]) -> None:
+        if message["type"] == "lifespan.startup.complete" and not self._started.done():
+            self._started.set_result(None)
+        elif message["type"] == "lifespan.startup.failed" and not self._started.done():
+            lines = message.get("message", "").strip().splitlines()
+            self._started.set_exception(ReplayError(f"the app's startup code failed: {lines[-1] if lines else 'no reason given'}"))
+
+    async def stop(self) -> None:
+        self._inbox.put_nowait({"type": "lifespan.shutdown"})
+        await self._task
+
+
 # ---------------------------------------------------------------- the replayer
 
 
@@ -340,6 +385,12 @@ class Replayer:
     stuck request may still change the app's state, so later replays could not
     be trusted. Code that blocks the event loop itself cannot be interrupted.
 
+    ``credentials`` are test values for what was removed as secret when
+    recording, by header or field name: ``{"Authorization": "Bearer test"}``.
+    ``header_overrides`` are sent with every request.
+
+    The app's startup and shutdown code runs around every replay.
+
     ``match`` says when a failure counts as the recorded one: "strict",
     "flexible" or "legacy" (see :mod:`ghostbug.failure`).
     """
@@ -351,16 +402,32 @@ class Replayer:
         header_overrides: dict[str, str] | None = None,
         timeout: float | None = DEFAULT_TIMEOUT,
         match: str = "strict",
+        credentials: dict[str, str] | None = None,
     ):
         self.app_factory = app_factory
         self.reset = reset
         self.timeout = timeout
         self.match = check_mode(match)
+        self.credentials = {plain_name(k): v for k, v in (credentials or {}).items()}
+        self.doing: tuple[str, float] = ("", 0.0)  # what the app is busy with, and since when
         self.header_overrides = {k.lower(): v for k, v in (header_overrides or {}).items()}
         try:
             self._wants_recorder = "recorder" in inspect.signature(app_factory).parameters
         except (TypeError, ValueError):
             self._wants_recorder = False
+
+    def close(self) -> None:
+        """Let go of what the replayer holds; only :class:`ghostbug.process.ProcessReplayer` holds anything."""
+
+    def __enter__(self) -> "Replayer":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def missing_secrets(self, requests: Iterable[RecordedRequest]) -> list[str]:
+        """What was removed from the recording and has no test credential."""
+        return sorted({name for r in requests for name in secrets_without_value(r, self.credentials)})
 
     def _build(self) -> tuple[ASGIApp, Recorder | None]:
         if self.reset:
@@ -383,7 +450,10 @@ class Replayer:
         """
         with replay_mode():
             app, recorder = self._build()
-            steps = _run_loop(self._run(app, requests, expected, stop_on_failure))
+            try:
+                steps = _run_loop(self._run(app, requests, expected, stop_on_failure))
+            finally:
+                self.doing = ("", 0.0)
         return ReplayResult(
             steps=steps,
             expected=expected,
@@ -393,33 +463,45 @@ class Replayer:
 
     async def _run(self, app, requests, expected, stop_on_failure) -> list[StepResult]:
         """Send the requests, and give up when one of them takes longer than the time limit."""
-        now: dict[str, Any] = {"request": None, "since": time.monotonic()}  # the request being handled
-        sending = asyncio.ensure_future(self._send_all(app, requests, expected, stop_on_failure, now))
+        self._begin("the app's startup code")
+        sending = asyncio.ensure_future(self._send_all(app, requests, expected, stop_on_failure))
         left = self.timeout
         while True:
             # asyncio.wait, not wait_for: wait_for would itself wait for a stuck thread.
             done, _ = await asyncio.wait({sending}, timeout=left)
             if done:
                 return sending.result()
-            left = now["since"] + self.timeout - time.monotonic()
+            what, since = self.doing
+            left = since + self.timeout - time.monotonic()
             if left <= 0:
-                raise ReplayTimeout(f"{now['request'].name} did not finish within {self.timeout:g} s, so the replay was stopped")
+                raise ReplayTimeout(f"{what} did not finish within {self.timeout:g} s, so the replay was stopped")
 
-    async def _send_all(self, app, requests, expected, stop_on_failure, now) -> list[StepResult]:
+    def _begin(self, what: str) -> None:
+        self.doing = (what, time.monotonic())
+
+    async def _send_all(self, app, requests, expected, stop_on_failure) -> list[StepResult]:
+        lifespan = _Lifespan(app)
+        await lifespan.start()
         steps = []
+        ids = IdMap()
         for req in requests:
-            if self.header_overrides:
-                req = replace(req, headers={**req.headers, **self.header_overrides})
             if req.body_truncated:
                 raise IncompleteRecording(
                     f"the body of {req.name} was longer than the recorder's limit, so only its beginning was "
                     f"recorded ({len(req.body):,} bytes). Raise max_body_bytes in GhostBugMiddleware and record again."
                 )
-            now["request"], now["since"] = req, time.monotonic()
-            step = await _send_request(app, req)
+            self._begin(req.name)
+            sent = fill_secrets(ids.apply(req), self.credentials)
+            if self.header_overrides:
+                sent = replace(sent, headers={**sent.headers, **self.header_overrides})
+            step = await _send_request(app, sent, lifespan.state)
+            step.request = req
             steps.append(step)
+            ids.learn(req, step.body)
             if stop_on_failure and expected is not None and expected.matches(step.failure(), self.match):
                 break
+        self._begin("the app's shutdown code")
+        await lifespan.stop()
         return steps
 
     def replay_events(self, events: Iterable[Event], **kwargs: Any) -> ReplayResult:

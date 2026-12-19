@@ -148,7 +148,7 @@ export default function Sessions({ recordings, info, refresh }) {
           <header className="file-head">
             <div>
               <h2 className="mono">{rec.file}</h2>
-              <span className="muted small">{rec.sessions.length} session(s) · changed {when(rec.modified)}{rec.app && <> · replayed against <code>{rec.app.split(":")[0]}</code></>}</span>
+              <span className="muted small">{rec.sessions.length} session(s) · changed {when(rec.modified)}{rec.app && <> · replayed against <code>{rec.app.split(":")[0]}</code></>}{rec.sessions.at(-1)?.app?.name && <> · recorded by {rec.sessions.at(-1).app.name} {rec.sessions.at(-1).app.version}</>}</span>
             </div>
             <div className="row">
               <button className="btn btn-pill btn-danger" onClick={() => remove(rec.file)}>✕ Delete file</button>

@@ -48,12 +48,13 @@ _VALUE = re.compile(r"(?!\[redacted\])(?:(?:Bearer|Basic)\s+\S+|\"[^\"]*\"?|'[^'
 _TRACE_FILE = re.compile(r'^[ |+]*File ".+?", line \d+')
 
 
-def _plain(name: str) -> str:
+def plain_name(name: str) -> str:
+    """A name without case and signs: "X-Api_Key" and "xapikey" are the same."""
     return re.sub(r"[^a-z0-9*]", "", name.lower())
 
 
 def _pattern(names: Iterable[str]) -> re.Pattern[str]:
-    parts = [re.escape(_plain(n)).replace(r"\*", ".*") for n in names]
+    parts = [re.escape(plain_name(n)).replace(r"\*", ".*") for n in names]
     return re.compile("|".join(parts) if parts else r"(?!)")  # (?!) matches nothing
 
 
@@ -73,7 +74,7 @@ class Redactor:
         self._extra, self._default, self._keep = _pattern(fields), _pattern(DEFAULT_FIELDS), _pattern(keep)
 
     def is_secret(self, name: str) -> bool:
-        name = _plain(name).replace("*", "")
+        name = plain_name(name).replace("*", "")
         if self._extra.fullmatch(name):
             return True
         return bool(self._default.fullmatch(name)) and not self._keep.fullmatch(name)

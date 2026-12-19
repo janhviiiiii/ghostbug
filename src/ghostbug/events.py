@@ -30,10 +30,17 @@ class Event:
     wall_time: float
     mono_ns: int
     payload: dict[str, Any] = field(default_factory=dict)
+    # One recorder start. Several server processes may write to one file, and this tells them apart.
+    session: str | None = None
+    # {"name": ..., "version": ...} of the recorded app, on the first event of a session.
+    app: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["kind"] = self.kind.value
+        for key in ("session", "app"):
+            if data[key] is None:
+                del data[key]
         return data
 
     @classmethod

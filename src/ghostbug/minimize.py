@@ -245,13 +245,14 @@ def find_minimal(
         best = ordering.first_failing
         if best is None:
             hint = near_misses(others + ordering.other_failures, expected, replayer.match)
-            removed = sorted({name for r in original for name in r.redacted})
+            removed = replayer.missing_secrets(original)
             if removed:
                 hint += (f" Secrets were removed from the recording ({', '.join(removed[:5])}), so requests that "
-                         "need them, such as a login, cannot work in a replay.")
+                         "need them, such as a login, cannot work in a replay. Give test values with --credential "
+                         "or in ghostbug.toml.")
             raise NotReproducible(
                 f"no order reproduced {expected.describe()} on {expected.request_name} "
-                f"({len(ordering.trials)} tried). {hint}".strip()
+                f"({len(ordering.trials)} tried). {hint.strip()}".strip()
             )
         sequence, at = [ordering.requests[i] for i in best.order], best.failed_at
     sequence = sequence[: at + 1]  # requests after the crash never run

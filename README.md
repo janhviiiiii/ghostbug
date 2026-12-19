@@ -69,7 +69,8 @@ The recording file keeps every session the app was started for; `--session` pick
 
 - Requests are rebuilt from the recorded REQUEST events (method, path, query, headers, body) and sent straight into the ASGI app, with no server or network. One replay of the demo takes a few milliseconds.
 - `--app` is a factory, so every run gets a brand-new app. If the factory takes a `recorder` argument, GhostBug passes an in-memory one and collects the replay's own events. `--reset` clears state the factory does not own, such as module-level dicts or a test database.
-- A replay *reproduces* the bug when it fails on the same request with the same exception type as the recording. Headers that were removed as secret (such as `Authorization`) are not re-sent; secret fields in a body are sent as `[redacted]`. Pass `header_overrides` to `Replayer` to supply test credentials.
+- The app's startup and shutdown code runs around every replay. Ids that the server made (`{"id": 8}`) are translated to the ids of the replay, in URLs, queries and bodies. `--credential Authorization=env:TEST_TOKEN` supplies a test value for something that was removed as secret.
+- A replay *reproduces* the bug when it fails on the same request with the same exception type as the recording. Headers that were removed as secret (such as `Authorization`) are not re-sent; secret fields in a body are sent as `[redacted]`. 
 - Requests are replayed one at a time, in arrival order. Trying other orders is Module 3.
 - `examples.shop_app:replay_app` is the shop with its slow inventory service stubbed out, so replays run at full speed.
 
@@ -145,6 +146,31 @@ ghostbug minimize recordings/tickets.jsonl --app examples.ticket_app:replay_app
 ```
 
 There is no `--reset`: the factory gives each replay its own empty in-memory database, so `tickets.db` is never touched.
+
+## An app in its own project: `ghostbug.toml`
+
+An app with its own folder, packages and database is described once, in a file called `ghostbug.toml`:
+
+```toml
+[app.library]
+factory = "library.main:create_app"
+version = "git"
+python  = ".venv/Scripts/python.exe"
+
+[app.library.replay]
+test_environment = "a new SQLite database in memory for every replay"
+environment      = { LIBRARY_DB = ":memory:" }
+credentials      = { X-Api-Key = "replay-key" }
+```
+
+```
+ghostbug check                                  # tries everything a replay needs and explains the first problem
+ghostbug minimize recordings/library.jsonl      # finds the app by the name written in the recording
+ghostbug dashboard                              # shows and investigates it as well
+```
+
+GhostBug runs such an app in a **separate process** with the app's own Python, and refuses to start until `test_environment` says what is
+used instead of real data. See [EXTERNAL_APP_INTEGRATION.md](EXTERNAL_APP_INTEGRATION.md) for every setting, the limits and a worked example.
 
 ## Using it in your own app
 
@@ -255,7 +281,7 @@ name when you upload a recording, because the name picks the app.
 
 Saved investigations live next to the recordings in `.ghostbug/<file>.<n>.json`. Each is tied to its session by a
 fingerprint of everything in it, so a result is not shown once the session has been edited. It does not notice that the
-*app* has changed: press **Run again** after a fix. Deleting a recording deletes its investigations too.
+*app* has changed, unless `ghostbug.toml` gives the app a `version`: press **Run again** after a fix. Deleting a recording deletes its investigations too.
 
 Without `--app`, the dashboard only browses recordings; without `--lab` there is no Bug Lab or Benchmark. Python serves the JSON API under `/api` (documented at `/api/docs`) and the built page.
 

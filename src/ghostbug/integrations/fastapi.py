@@ -23,6 +23,7 @@ from typing import Any, Awaitable, Callable, Iterable
 from ghostbug import privacy
 from ghostbug.events import EventKind
 from ghostbug.failure import Answer, Check
+from ghostbug.rewrite import ids_in
 from ghostbug.recorder import Recorder, _current_recorder, _current_trace, log, new_trace_id, set_recorder
 
 Scope = dict[str, Any]
@@ -30,6 +31,7 @@ Message = dict[str, Any]
 Receive = Callable[[], Awaitable[Message]]
 Send = Callable[[Message], Awaitable[None]]
 
+MAX_ID_BYTES = 64 * 1024  # longer JSON answers are not searched for ids
 DEFAULT_IGNORE = ("/docs", "/redoc", "/openapi.json", "/favicon.ico")
 
 
@@ -99,7 +101,8 @@ class GhostBugMiddleware:
             return read.popleft() if read else await receive()
 
         status: dict[str, int | None] = {"code": None}
-        pieces: list[bytes] = []  # the answer, kept only for the checks
+        pieces: list[bytes] = []  # the answer, kept in memory only, for its ids and the checks
+        keep = {"bytes": 0, "ids": False}
         answer_size = {"bytes": 0}
         # Only a replay provides this: it tells the replayer what this middleware saw.
         report = scope.get("ghostbug.report", {})
@@ -107,10 +110,13 @@ class GhostBugMiddleware:
         async def capture_send(message: Message) -> None:
             if message["type"] == "http.response.start":
                 status["code"] = message["status"]
-            elif self.checks and message["type"] == "http.response.body":
+                is_json = any(k.lower() == b"content-type" and b"json" in v for k, v in message.get("headers", ()))
+                keep["bytes"] = max(self.max_checked_bytes if self.checks else 0, MAX_ID_BYTES if is_json else 0)
+                keep["ids"] = is_json
+            elif keep["bytes"] and message["type"] == "http.response.body":
                 piece = message.get("body", b"")
                 answer_size["bytes"] += len(piece)
-                if answer_size["bytes"] <= self.max_checked_bytes:
+                if answer_size["bytes"] <= keep["bytes"]:
                     pieces.append(piece)
             await send(message)
 
@@ -142,7 +148,13 @@ class GhostBugMiddleware:
                 answer = {"status": code, "duration_ms": round((time.perf_counter() - start) * 1000, 3)}
                 if cancelled:
                     answer["cancelled"] = True
-                elif self.checks and not crashed and code < 500:
+                elif not crashed and keep["ids"] and answer_size["bytes"] <= MAX_ID_BYTES:
+                    # A replay gets other ids for new things; with these it can translate (ghostbug.rewrite).
+                    ids = {k: v for k, v in ids_in(b"".join(pieces)).items()
+                           if not self.redactor.is_secret(k.rpartition(".")[2])}
+                    if ids:
+                        answer["ids"] = ids
+                if self.checks and not cancelled and not crashed and code < 500:
                     if answer_size["bytes"] > self.max_checked_bytes:
                         self._warn_once("size", "GhostBug: the answer to %s is over %s bytes and was not checked. "
                                         "Raise max_checked_bytes to check it.", name, self.max_checked_bytes)

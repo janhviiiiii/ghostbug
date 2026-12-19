@@ -18,8 +18,9 @@ Routes:
 
 Investigations are saved under <recordings>/.ghostbug/, so they survive a restart.
 
-One dashboard can serve recordings of several apps: ``extra_apps`` picks the app by the
-recording's file name (``--app-for "tickets*.jsonl" module:factory``); --app handles the rest.
+One dashboard can serve recordings of several apps. Apps from ghostbug.toml are recognised by the
+app name inside the recording; ``--app-for "tickets*.jsonl" module:factory`` goes by the file name,
+and --app handles the rest.
 
 Plugins (``routers``) can add more routes, such as the demo apps' Bug Lab.
 """
@@ -42,17 +43,20 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from fastapi.staticfiles import StaticFiles
 
+from ghostbug.config import AppConfig, ConfigError
 from ghostbug.events import Event, EventKind
 from ghostbug.failure import Failure, expected_failure, failing_index
 from ghostbug.minimize import NotReproducible, Reproduction, find_minimal, regression_test_source
 from ghostbug.ordering import concurrent_pairs, happens_before
-from ghostbug.recorder import parse_event, read_events, split_sessions
+from ghostbug.process import ProcessReplayer
+from ghostbug.recorder import parse_event, read_events, recorded_app, split_sessions
 from ghostbug.replay import DEFAULT_TIMEOUT, RecordedRequest, ReplayError, Replayer, requests_from_events
 from ghostbug.dashboard.guard import Guard
 from ghostbug.dashboard.report import report_html, report_markdown
 
 STATIC = Path(__file__).parent / "static"
 NAME = re.compile(r"^[\w.-]{1,80}\.jsonl$")
+SAVED = ("analyzed_at", "seconds", "settings", "app_version")  # shown with a saved investigation
 MAX_UPLOAD = 20 * 1024 * 1024
 
 # Replays share the target app's global state, so only one may run at a time.
@@ -62,13 +66,36 @@ replay_lock = threading.Lock()
 
 @dataclass(frozen=True)
 class TargetApp:
-    """An app to replay recordings against, and the import paths it was given as."""
+    """An app to replay recordings against, and the import paths it was given as.
 
-    factory: Callable[..., Any]
+    With ``config`` the app is replayed in a process of its own.
+    """
+
+    factory: Callable[..., Any] | None = None
     reset: Callable[[], None] | None = None
     target: str | None = None
     reset_target: str | None = None
     pattern: str = "*"  # recordings it handles, e.g. "tickets*.jsonl"
+    config: AppConfig | None = None
+
+    @classmethod
+    def from_config(cls, app: AppConfig) -> "TargetApp":
+        return cls(target=app.factory, reset_target=app.reset, config=app)
+
+    def handles(self, file: str, recorded: dict[str, Any] | None) -> bool:
+        if self.config is None:
+            return fnmatch.fnmatch(file.lower(), self.pattern.lower())
+        if recorded and recorded.get("name"):
+            return recorded["name"] == self.config.name
+        return any(fnmatch.fnmatch(file.lower(), p.lower()) for p in self.config.recordings)
+
+    def replayer(self, timeout: float | None, match: str) -> Replayer:
+        if self.config:
+            return ProcessReplayer(self.config, timeout=timeout, match=match)
+        return Replayer(self.factory, reset=self.reset, timeout=timeout, match=match)
+
+    def version(self) -> str | None:
+        return self.config.current_version() if self.config else None
 
 
 class AnalyzeSettings(BaseModel):
@@ -145,6 +172,7 @@ def session_summary(events: list[Event]) -> dict[str, Any]:
         "events": len(events),
         "requests": len(requests),
         "cancelled": sum(r.cancelled for r in requests),
+        "app": recorded_app(events),
         "started_at": events[0].wall_time if events else None,
         "failure": None if failure is None else _failure_json(failure),
     }
@@ -262,8 +290,11 @@ def create_dashboard_app(
     if app_factory is not None:
         targets.append(TargetApp(app_factory, reset, app_target, reset_target))
 
-    def target_for(name: str) -> TargetApp | None:
-        return next((t for t in targets if fnmatch.fnmatch(name.lower(), t.pattern.lower())), None)
+    # Apps from ghostbug.toml are asked first: they know recordings by the name written inside.
+    targets.sort(key=lambda t: t.config is None)
+
+    def target_for(name: str, recorded: dict[str, Any] | None) -> TargetApp | None:
+        return next((t for t in targets if t.handles(name, recorded)), None)
 
     root = Path(recordings_dir)
     api = FastAPI(title="GhostBug dashboard", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -329,7 +360,8 @@ def create_dashboard_app(
             "can_analyze": bool(targets),
             "app": app_target,
             "reset": reset_target,
-            "apps": [{"pattern": t.pattern, "app": t.target} for t in targets],
+            "apps": [{"pattern": t.pattern, "app": t.target, "name": t.config and t.config.name,
+                      "test_environment": t.config and t.config.test_environment} for t in targets],
             "verify_runs": verify_runs,
             "plugins": [r.prefix for r in routers or []],
         }
@@ -352,7 +384,7 @@ def create_dashboard_app(
                     "from": done["result"]["request_count"],
                     "to": len(done["result"]["minimal"]),
                 }})
-            target = target_for(path.name)
+            target = target_for(path.name, summaries[-1]["app"] if summaries else None)
             out.append({"file": path.name, "modified": path.stat().st_mtime, "app": target and target.target,
                         "sessions": rows, "unreadable_lines": len(bad), "error": problem})
         return out
@@ -394,22 +426,29 @@ def create_dashboard_app(
 
     @api.post("/api/recordings/{name}/sessions/{n}/analyze")
     def analyze(name: str, n: int, settings: AnalyzeSettings | None = Body(None)) -> dict[str, Any]:
-        target = target_for(name)
-        if target is None:
-            raise HTTPException(409, f"no app to replay {name} against: start the dashboard with --app or --app-for")
         events = session(name, n)
+        made_by = recorded_app(events)
+        target = target_for(name, made_by)
+        if target is None:
+            known = f" It was made by the app {made_by['name']!r}." if made_by and made_by.get("name") else ""
+            raise HTTPException(409, f"no app to replay {name} against.{known} Describe the app in ghostbug.toml, or start "
+                                     "the dashboard with --app or --app-for")
         cfg = (settings or AnalyzeSettings()).model_dump()
         if cfg["verify_runs"] is None:
             cfg["verify_runs"] = verify_runs
         salt = cache_salt() if cache_salt else ""
-        key = (name, n, fingerprint(events), salt, tuple(sorted(cfg.items())))
-        if key in cache:
+        version = target.version()
+        key = (name, n, fingerprint(events), salt, version, tuple(sorted(cfg.items())))
+        # An app in its own process is loaded anew each time, so without a version it may have changed.
+        if key in cache and (target.config is None or version):
             return cache[key]
         started = time.perf_counter()
         with replay_lock:
             try:
-                replayer = Replayer(target.factory, reset=target.reset, timeout=timeout, match=cfg["match"])
-                repro = find_minimal(replayer, events, **{k: v for k, v in cfg.items() if k != "match"})
+                with target.replayer(timeout, cfg["match"]) as replayer:
+                    repro = find_minimal(replayer, events, **{k: v for k, v in cfg.items() if k != "match"})
+            except ConfigError as exc:
+                raise HTTPException(422, str(exc)) from exc
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             except NotReproducible as exc:
@@ -419,9 +458,9 @@ def create_dashboard_app(
         source = regression_test_source(repro, target.target or "your.module:create_app", target.reset_target, name)
         result = analysis_json(repro, requests_from_events(events), source)
         record = {"analyzed_at": time.time(), "seconds": round(time.perf_counter() - started, 3),
-                  "settings": cfg, "salt": salt, "result": result}
+                  "settings": cfg, "salt": salt, "app_version": version, "result": result}
         save(name, n, events, record)
-        cache[key] = result = {**result, "saved": {k: record[k] for k in ("analyzed_at", "seconds", "settings")}}
+        cache[key] = result = {**result, "saved": {k: record[k] for k in SAVED}}
         return result
 
     @api.get("/api/recordings/{name}/sessions/{n}/analysis")
@@ -430,7 +469,10 @@ def create_dashboard_app(
         done = saved(name, n, fingerprint(events))
         if done is None:
             raise HTTPException(404, "this session has not been investigated yet")
-        return {**done["result"], "saved": {k: done.get(k) for k in ("analyzed_at", "seconds", "settings")}}
+        target = target_for(name, recorded_app(events))
+        now = target.version() if target else None
+        return {**done["result"], "saved": {k: done.get(k) for k in SAVED},
+                "app_changed_to": now if done.get("app_version") and now and now != done["app_version"] else None}
 
     @api.get("/api/recordings/{name}/sessions/{n}/report")
     def get_report(name: str, n: int, fmt: str = "html") -> Response:
@@ -461,7 +503,9 @@ def create_dashboard_app(
 
         async def stream():
             pos = path.stat().st_size if path.exists() else 0
-            current = len(load(path)[0]) - 1 if path.exists() and pos else -1
+            before = load(path)[0] if path.exists() and pos else []
+            current = len(before) - 1
+            named = {s[0].session: i for i, s in enumerate(before) if s[0].session}  # several may be running
             last_seq: int | None = None
             buf = b""
             deadline = time.monotonic() + max_seconds
@@ -470,7 +514,7 @@ def create_dashboard_app(
             while time.monotonic() < deadline and not await request.is_disconnected():
                 size = path.stat().st_size if path.exists() else 0
                 if size < pos:  # replaced or deleted: start over
-                    pos, buf, last_seq, current = 0, b"", None, -1
+                    pos, buf, last_seq, current, named = 0, b"", None, -1, {}
                 if size > pos:
                     with open(path, "rb") as f:
                         f.seek(pos)
@@ -485,12 +529,18 @@ def create_dashboard_app(
                             e = parse_event(line)
                         except ValueError:
                             continue
-                        if last_seq is None or e.seq <= last_seq:
-                            if e.seq == 1 or last_seq is not None:
-                                current += 1
-                                out.append(f"event: session\ndata: {json.dumps({'session': current})}\n\n")
-                        last_seq = e.seq
-                        out.append(f"data: {json.dumps(live_event(e, current))}\n\n")
+                        index = current
+                        if e.session:
+                            new = e.session not in named
+                            index = named.setdefault(e.session, current + 1)
+                        else:  # recorded before events named their session
+                            new = e.seq == 1 if last_seq is None else e.seq <= last_seq
+                            index += new
+                            last_seq = e.seq
+                        if new:
+                            current += 1
+                            out.append(f"event: session\ndata: {json.dumps({'session': current})}\n\n")
+                        out.append(f"data: {json.dumps(live_event(e, index))}\n\n")
                     if out:
                         yield "".join(out)
                     quiet = 0

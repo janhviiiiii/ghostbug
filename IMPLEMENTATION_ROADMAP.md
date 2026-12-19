@@ -111,7 +111,23 @@ The original plan for this step was:
 
 **Done when:** P17 finds none of its synthetic secrets and P24 is refused.
 
-## Step 4: External applications (Phase 2)
+## Step 4: External applications (Phase 2) — done
+
+**Result:** B2, B3, B4, B5, B10 and B12 are fixed, the second half of A4 as well (with a `version` in `ghostbug.toml`), and D5 for apps in `ghostbug.toml`.
+Details are in `EXTERNAL_APP_INTEGRATION.md`, the tests in `tests/test_external.py`. The demonstration app is a separate repository,
+`library-app`, with its own Python environment. P03 (login) now has an answer: test credentials. P04, P05 and P12 show the corrected behaviour.
+
+**What we learned:** the library recording has 23 requests of 4 members. Its crash needs 4 swaps, and nearest-first search found it only as
+order number 518, over the default limit of 100. This is finding C2 in practice and the first case for step 6.
+
+**What is still open:**
+
+- With `--app module:factory` the app still runs inside GhostBug's process, and its safety depends on the factory (D5).
+- Login sessions made by the server (a token in an answer, a cookie) are not carried over. Only fixed test credentials work.
+- If the request that created an id is cut away, later requests keep the recorded id, which may by chance belong to something else.
+- Repeated headers are still reduced to the last one (B9).
+
+The original plan for this step was:
 
 Each app describes itself in a file. Draft:
 

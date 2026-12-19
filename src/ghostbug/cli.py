@@ -4,6 +4,7 @@
     ghostbug orders recordings/shop.jsonl --app examples.shop_app:replay_app
     ghostbug minimize recordings/shop.jsonl --app examples.shop_app:replay_app --emit-test tests/test_bug.py
     ghostbug dashboard --dir recordings --app examples.shop_app:replay_app
+    ghostbug check                           # can the apps in ghostbug.toml be replayed?
 """
 
 from __future__ import annotations
@@ -13,13 +14,17 @@ import importlib
 import os
 import secrets
 import sys
+import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from ghostbug.config import DEFAULT_FILE, AppConfig, ConfigError, load_config, read_secret
 from ghostbug.failure import MODES, expected_failure, near_misses
 from ghostbug.minimize import NotReproducible, find_minimal, regression_test_source
 from ghostbug.ordering import STRATEGIES, search_orders
-from ghostbug.recorder import read_events, split_sessions
+from ghostbug.process import ProcessReplayer
+from ghostbug.recorder import read_events, recorded_app, split_sessions
 from ghostbug.replay import DEFAULT_TIMEOUT, ReplayError, Replayer, requests_from_events
 
 
@@ -61,9 +66,48 @@ def _load_session(args: argparse.Namespace) -> list | None:
     return events
 
 
-def _replayer(args: argparse.Namespace) -> Replayer:
-    reset = import_target(args.reset) if args.reset else None
-    return Replayer(import_target(args.app), reset=reset, timeout=args.timeout or None, match=args.match)
+def _apps(args: argparse.Namespace) -> dict[str, AppConfig]:
+    """The apps in ghostbug.toml. Only a file that was asked for must exist."""
+    if args.config:
+        return load_config(args.config)
+    return load_config(DEFAULT_FILE) if Path(DEFAULT_FILE).is_file() else {}
+
+
+def _configured_app(args: argparse.Namespace, events: list | None = None) -> AppConfig:
+    """The app named by --app, or else by the recording, or else the only one there is."""
+    apps = _apps(args)
+    if not apps:
+        raise ConfigError("say which app to replay: --app module:factory, or describe it in ghostbug.toml")
+    made_by = (recorded_app(events or []) or {}).get("name")
+    name = args.app or made_by or (next(iter(apps)) if len(apps) == 1 else None)
+    if name not in apps:
+        raise ConfigError((f"ghostbug.toml does not describe the app {name!r}" if name else "say which app with --app")
+                          + f"; it has: {', '.join(apps)}")
+    return apps[name]
+
+
+def _credentials(args: argparse.Namespace) -> dict[str, str]:
+    given = {}
+    for text in args.credential or []:
+        name, sign, value = text.partition("=")
+        if not sign:
+            raise ConfigError(f"--credential takes NAME=VALUE, got {text!r}")
+        given[name] = value
+    return given
+
+
+def _replayer(args: argparse.Namespace, events: list) -> Replayer:
+    if args.app and ":" in args.app:
+        reset = import_target(args.reset) if args.reset else None
+        given = {k: read_secret(v, "--credential") for k, v in _credentials(args).items()}
+        return Replayer(import_target(args.app), reset=reset, match=args.match, credentials=given,
+                        timeout=DEFAULT_TIMEOUT if args.timeout is None else args.timeout or None)
+    app = _configured_app(args, events)
+    args.app, args.reset = app.factory, app.reset  # for the generated test
+    app = replace(app, credentials={**app.credentials, **_credentials(args)},
+                  timeout=app.timeout if args.timeout is None else args.timeout or None)
+    print(f"app: {app.name} {app.current_version() or ''}".rstrip() + f", test environment: {app.test_environment}")
+    return ProcessReplayer(app, match=args.match)
 
 
 def _replay(args: argparse.Namespace) -> int:
@@ -78,8 +122,11 @@ def _replay(args: argparse.Namespace) -> int:
     else:
         print(f"looking for: {expected.label} on {expected.request_name}")
 
-    replayer = _replayer(args)
+    with _replayer(args, events) as replayer:
+        return _replay_with(replayer, requests, expected, args)
 
+
+def _replay_with(replayer: Replayer, requests: list, expected: Any, args: argparse.Namespace) -> int:
     if expected is None:
         result = replayer.replay(requests, None, stop_on_failure=False)
         for step in result.steps:
@@ -114,16 +161,17 @@ def _orders(args: argparse.Namespace) -> int:
         print("no failure in this session: nothing to search for")
         return 2
     print(f"looking for: {expected.label} on {expected.request_name}")
-    report = search_orders(
-        _replayer(args),
-        requests,
-        expected,
-        strategy=args.strategy,
-        max_orders=args.max_orders,
-        runs_per_order=args.runs,
-        respect_timing=not args.all_orders,
-        seed=args.seed,
-    )
+    with _replayer(args, events) as replayer:
+        report = search_orders(
+            replayer,
+            requests,
+            expected,
+            strategy=args.strategy,
+            max_orders=args.max_orders,
+            runs_per_order=args.runs,
+            respect_timing=not args.all_orders,
+            seed=args.seed,
+        )
     print(report.summary())
     if not report.failing:
         _hint(report.other_failures, expected, args.match)
@@ -135,14 +183,15 @@ def _minimize(args: argparse.Namespace) -> int:
     if events is None:
         return 2
     try:
-        repro = find_minimal(
-            _replayer(args),
-            events,
-            runs_per_test=args.runs_per_test,
-            min_hits=args.min_hits,
-            max_orders=args.max_orders,
-            verify_runs=args.verify_runs,
-        )
+        with _replayer(args, events) as replayer:
+            repro = find_minimal(
+                replayer,
+                events,
+                runs_per_test=args.runs_per_test,
+                min_hits=args.min_hits,
+                max_orders=args.max_orders,
+                verify_runs=args.verify_runs,
+            )
     except ValueError as exc:
         print(exc)
         return 2
@@ -159,6 +208,36 @@ def _minimize(args: argparse.Namespace) -> int:
         )
         print(f"regression test written to {path}")
     return 0
+
+
+def _check(args: argparse.Namespace) -> int:
+    """Try everything a replay needs, one thing after the other, and explain the first problem."""
+    apps = _apps(args)
+    if not apps:
+        raise ConfigError(f"there is no {args.config or DEFAULT_FILE} here")
+    chosen = [_configured_app(args)] if args.app else list(apps.values())
+    failed = 0
+    for app in chosen:
+        print(f"{app.name}  ({app.path})")
+        try:
+            app.require_test_environment()
+            print(f"  ok    test environment: {app.test_environment}")
+            with ProcessReplayer(app) as replayer:
+                replayer.start()
+                print(f"  ok    {app.factory} found (Python {replayer.python_version})")
+                replayer.replay([])
+                print("  ok    the app was built" + (", reset" if app.reset else "") + ", started and stopped")
+                started = time.perf_counter()
+                for _ in range(5):
+                    replayer.replay([])
+                print(f"  ok    it can be repeated ({(time.perf_counter() - started) * 200:.0f} ms each)")
+            if app.version:
+                version = app.current_version()
+                print(f"  {'ok   ' if version else 'note '} version: {version or 'unknown (is this a git repository?)'}")
+        except (ConfigError, ReplayError) as exc:
+            failed += 1
+            print("  FAIL  " + str(exc).replace("\n", "\n        "))
+    return 1 if failed else 0
 
 
 def _dashboard(args: argparse.Namespace) -> int:
@@ -198,6 +277,7 @@ def _dashboard(args: argparse.Namespace) -> int:
         pattern, target, reset_target = [*values, None][:3]
         extra.append(TargetApp(import_target(target), import_target(reset_target) if reset_target else None,
                                target, reset_target, pattern))
+    extra += [TargetApp.from_config(app) for app in _apps(args).values()]
     app = create_dashboard_app(
         args.dir,
         app_factory=import_target(args.app) if args.app else None,
@@ -208,7 +288,7 @@ def _dashboard(args: argparse.Namespace) -> int:
         routers=routers,
         cache_salt=salt,
         extra_apps=extra,
-        timeout=args.timeout or None,
+        timeout=DEFAULT_TIMEOUT if args.timeout is None else args.timeout or None,
         token=token,
     )
     if not (STATIC / "index.html").is_file():
@@ -216,13 +296,14 @@ def _dashboard(args: argparse.Namespace) -> int:
     url = f"http://{args.host}:{args.port}" + (f"/?token={token}" if token else "")
     print(f"GhostBug dashboard: {url}   (Ctrl+C to stop)")
     if not args.app and not extra:
-        print("browsing only: pass --app (and --reset) to enable 'Find minimal reproduction'")
+        print("browsing only: pass --app (and --reset) or write a ghostbug.toml to enable 'Find minimal reproduction'")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 
 
 def _timeout(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, metavar="SECONDS",
+    p.add_argument("--config", metavar="FILE", help=f"the file that describes your apps (default: {DEFAULT_FILE}, if it exists)")
+    p.add_argument("--timeout", type=float, metavar="SECONDS",
                    help=f"longest one replayed request may take (default {DEFAULT_TIMEOUT:g}; 0: no limit)")
 
 
@@ -232,8 +313,12 @@ def _common(p: argparse.ArgumentParser) -> None:
                    help="when a crash counts as the recorded one. strict (default): same error, message and code "
                         "path; flexible: same error and line of code; legacy: same error type on the same request")
     p.add_argument("recording", help="a .jsonl file written by the Recorder")
-    p.add_argument("--app", required=True,
-                   help="module:factory that builds the app, e.g. examples.shop_app:replay_app")
+    p.add_argument("--app",
+                   help="module:factory that builds the app, e.g. examples.shop_app:replay_app, or the name of an app "
+                        "in ghostbug.toml (default: the app named in the recording)")
+    p.add_argument("--credential", action="append", metavar="NAME=VALUE",
+                   help="a test value for a header or field that was removed as secret, e.g. "
+                        "Authorization=env:TEST_TOKEN (env: reads a variable)")
     p.add_argument("--reset", help="module:callable run before each replay, e.g. examples.shop_app:carts.clear")
     p.add_argument("--session", type=int, default=-1,
                    help="which app session in the file to use; -1 (default) is the latest")
@@ -273,6 +358,11 @@ def main(argv: list[str] | None = None) -> int:
     mp.add_argument("--emit-test", metavar="PATH", help="write a pytest regression test for the minimal sequence")
     mp.set_defaults(func=_minimize)
 
+    cp = sub.add_parser("check", help="try out the apps in ghostbug.toml and explain what prevents a replay")
+    cp.add_argument("app", nargs="?", help="only this app")
+    cp.add_argument("--config", metavar="FILE", help=f"default: {DEFAULT_FILE}")
+    cp.set_defaults(func=_check)
+
     dp = sub.add_parser("dashboard", help="open the web dashboard for a folder of recordings")
     dp.add_argument("--dir", default="recordings", help="folder of .jsonl recordings (default: recordings)")
     dp.add_argument("--app", help="module:factory to replay against; enables analysis")
@@ -297,6 +387,9 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except ReplayError as exc:
         print(f"replay stopped: {exc}")
+        return 2
+    except ConfigError as exc:
+        print(exc)
         return 2
 
 

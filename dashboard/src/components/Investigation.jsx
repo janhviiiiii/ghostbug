@@ -148,6 +148,7 @@ export default function Investigation({ session, analysis, running, runError, se
               <span className="status status-ok">✓ Saved</span>{" "}
               <span className="muted">{new Date(a.saved.analyzed_at * 1000).toLocaleString()} · {a.saved.settings.verify_runs} checks · up to {a.saved.settings.max_orders} orders{a.saved.settings.runs_per_test > 1 ? ` · ${a.saved.settings.min_hits}/${a.saved.settings.runs_per_test} hits` : ""}</span>
               <button className="btn-link" onClick={investigate} disabled={!info?.can_analyze}>↻ Run again</button>
+              {a.app_changed_to && <p className="muted small">The app has changed since (was <code>{a.saved.app_version}</code>, now <code>{a.app_changed_to}</code>), so this may be out of date.</p>}
             </div>
           )}
           {a && shown >= 5 && (

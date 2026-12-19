@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from ghostbug import privacy
+from ghostbug.config import app_version
 from ghostbug.events import Event, EventKind
 
 log = logging.getLogger("ghostbug")
@@ -76,6 +77,10 @@ class Recorder:
     Of these old files, ``keep_files`` keeps only the newest few and
     ``keep_days`` only recent ones. Both are off by default, so nothing is
     deleted unless you ask for it.
+
+    ``app`` and ``version`` are written into the recording, so that it can
+    later be replayed against the right app (see :mod:`ghostbug.config`).
+    ``version="git"`` stands for the current commit.
     """
 
     def __init__(
@@ -85,6 +90,8 @@ class Recorder:
         max_bytes: int | None = DEFAULT_MAX_BYTES,
         keep_files: int | None = None,
         keep_days: float | None = None,
+        app: str | None = None,
+        version: str | None = None,
     ):
         self._lock = threading.Lock()
         self._seq = itertools.count(1)
@@ -94,6 +101,9 @@ class Recorder:
         self._mid_line = False  # a write failed and may have left half a line
         self.max_bytes, self.keep_files, self.keep_days = max_bytes, keep_files, keep_days
         self._rotate_at = max_bytes
+        self.session = uuid.uuid4().hex[:12]
+        self._app = {"name": app, "version": app_version(version)} if app or version else None
+        self._tell_app = True  # on the first event of a file
         self._file = None
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +134,10 @@ class Recorder:
                 # every ~15 ms, which makes quick requests look simultaneous.
                 mono_ns=time.perf_counter_ns(),
                 payload=payload or {},
+                session=self.session,
+                app=self._app if self._tell_app else None,
             )
+            self._tell_app = False
             self._buffer.append(event)
             if self._file:
                 self._write(event)
@@ -156,6 +169,7 @@ class Recorder:
             log.warning("GhostBug: %s is full but cannot be renamed now (%s). Recording goes on in the same file.",
                         self.path, exc)
         self._open()
+        self._tell_app = True
         self._delete_old()
 
     def _delete_old(self) -> None:
@@ -259,6 +273,8 @@ def parse_event(line: str | bytes) -> Event:
         raise ValueError("payload is not an object")
     if type(event.seq) is not int or type(event.mono_ns) is not int:
         raise ValueError("seq and mono_ns must be whole numbers")
+    if not isinstance(event.app, (dict, type(None))) or not isinstance(event.session, (str, type(None))):
+        raise ValueError("app must be an object and session a text")
     if event.kind is EventKind.REQUEST and not all(isinstance(event.payload.get(k), str) for k in ("method", "path")):
         raise ValueError("a request needs a method and a path")
     return event
@@ -298,18 +314,31 @@ def load_events(path: str | Path) -> list[Event]:
 
 
 def split_sessions(events: list[Event]) -> list[list[Event]]:
-    """Split a recording into sessions (one per recorder start).
+    """Split a recording into sessions (one per recorder start), in the order they began.
 
-    A new session begins wherever the sequence number does not go up.
+    Events name their session. Recordings made before they did are split
+    wherever the sequence number does not go up.
     """
     sessions: list[list[Event]] = []
-    last_seq = None
+    named: dict[str, list[Event]] = {}
+    unnamed: list[Event] = []
     for event in events:
-        if last_seq is None or event.seq <= last_seq:
-            sessions.append([])
-        sessions[-1].append(event)
-        last_seq = event.seq
+        if event.session:
+            if event.session not in named:
+                named[event.session] = []
+                sessions.append(named[event.session])
+            named[event.session].append(event)
+        else:
+            if not unnamed or event.seq <= unnamed[-1].seq:
+                unnamed = []
+                sessions.append(unnamed)
+            unnamed.append(event)
     return sessions
+
+
+def recorded_app(events: list[Event]) -> dict[str, Any] | None:
+    """Name and version of the app that made a session, if the recording says so."""
+    return next((e.app for e in events if e.app), None)
 
 
 # A process-wide recorder, so app code can call record_event() without
