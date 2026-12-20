@@ -2,7 +2,11 @@
 
 Capture, replay and minimize hard-to-reproduce bugs in Python web apps.
 
-GhostBug records what happens inside a running FastAPI app. When the app fails, GhostBug replays the recording, searches for the order of events that causes the failure, and cuts it down to the smallest sequence that still fails.
+Some bugs appear only when requests overlap, and vanish when you try again. GhostBug records the requests to a FastAPI app, brings the crash back, cuts it down to the few requests that cause it, and writes a pytest test.
+
+**Record → Replay → Reorder → Shrink → Verify → Test**
+
+![The answer GhostBug gives](report/media/screens/11-answer.png)
 
 ## Status
 
@@ -38,7 +42,8 @@ recording; it shows up as a new session on the Sessions page after **Refresh**.
 ## Setup (Windows, PowerShell)
 
 ```powershell
-cd D:\MCA_PROJECTS\ghostbug
+git clone <this repository's address> ghostbug
+cd ghostbug
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
