@@ -66,7 +66,7 @@ pre{font:9.5pt/1.5 Consolas,monospace;background:#f1f6f5;padding:3mm;border-radi
 
 <h2>Questions I might get</h2>
 <div class="q"><b>Why not just read the logs?</b>Logs show what happened, but not which requests mattered or which order caused it. GhostBug finds that and proves it by crashing the app again.</div>
-<div class="q"><b>How do you know it's the same crash?</b>It must be the same request failing with the same type of error.</div>
+<div class="q"><b>How do you know it's the same crash?</b>The request, the type of error, the message (ignoring numbers and ids) and the place in the code must all match. In rare cases this can still be wrong.</div>
 <div class="q"><b>Does it fix the bug?</b>No. It finds the exact steps and gives a test. The test fails while the bug exists and passes once I fix it.</div>
 <div class="q"><b>Does it only work on your shop?</b>No. The cinema app shares no code with it and uses a real SQLite database. The algorithms needed no changes.</div>
 <div class="q"><b>Are the bugs real?</b>The bugs in the two demo apps are planted on purpose, so I know the right answer. I also tried four real old bugs from two open-source projects, Strawberry and Datasette. The normal method found two, the checkpoint experiment found one more, and one was not found. I knew about these bugs beforehand, and I haven't tried it on a production app yet.</div>
